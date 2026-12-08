@@ -1,0 +1,255 @@
+import AppKit
+import ServiceManagement
+import SwiftUI
+import UniformTypeIdentifiers
+
+enum LoginItem {
+    static var isEnabled: Bool { SMAppService.mainApp.status == .enabled }
+
+    static func set(_ enabled: Bool) throws {
+        if enabled {
+            try SMAppService.mainApp.register()
+        } else {
+            try SMAppService.mainApp.unregister()
+        }
+    }
+}
+
+struct SettingsView: View {
+    @ObservedObject var store: VaultStore
+    @State private var launchAtLogin = LoginItem.isEnabled
+    @State private var loginError: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                header
+                group("Behaviour") { behaviour }
+                group("Vault items") { itemEditor }
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(minWidth: 560, minHeight: 480)
+        .background(Color(nsColor: NSColor.windowBackgroundColor))
+        .onAppear { launchAtLogin = LoginItem.isEnabled }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "chevron.down.2")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("MacMenu").font(.system(size: 15, weight: .semibold))
+                Text("Click the double chevron in the menu bar to drop the vault.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+    }
+
+    private var behaviour: some View {
+        VStack(spacing: 0) {
+            toggleRow("Open on hover", subtitle: "Opens when the pointer rests on the icon, without a click.",
+                      isOn: Binding(get: { store.openOnHover }, set: { store.openOnHover = $0 }))
+            divider
+            toggleRow("Close after launching", subtitle: "The panel gets out of the way once you pick something.",
+                      isOn: Binding(get: { store.closeAfterLaunch }, set: { store.closeAfterLaunch = $0 }))
+            divider
+            toggleRow("Show app names", subtitle: "Labels under the grid tiles.",
+                      isOn: Binding(get: { store.showLabels }, set: { store.showLabels = $0 }))
+            divider
+            loginRow
+        }
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.05)))
+    }
+
+    private var loginRow: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Launch at login")
+                    .font(.system(size: 12, weight: .medium))
+                    .onTapGesture { toggleLogin() }
+                Text(loginError ?? "Starts MacMenu when you log in.")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(loginError == nil ? Color.secondary : Color.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Toggle("", isOn: Binding(get: { launchAtLogin }, set: { _ in toggleLogin() }))
+                .labelsHidden()
+                .toggleStyle(.switch)
+        }
+        .padding(12)
+    }
+
+    private func toggleLogin() {
+        let wanted = !launchAtLogin
+        do {
+            try LoginItem.set(wanted)
+            loginError = nil
+        } catch {
+            loginError = error.localizedDescription
+        }
+        launchAtLogin = LoginItem.isEnabled
+    }
+
+    private var itemEditor: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if store.items.isEmpty {
+                Text("No items yet — add an app, a link or a shell command.")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+            } else {
+                VStack(spacing: 8) {
+                    ForEach($store.items) { $item in
+                        VaultRow(item: $item, store: store)
+                    }
+                }
+            }
+            HStack(spacing: 8) {
+                Button("Add App…") { addApp() }
+                Button("Add Command…") {
+                    store.add(VaultItem(kind: .command, title: "New command", target: "open -a Terminal"))
+                }
+                Button("Add Link…") {
+                    store.add(VaultItem(kind: .url, title: "New link", target: "https://"))
+                }
+                Spacer()
+                Button("Show vault file") {
+                    NSWorkspace.shared.activateFileViewerSelecting([store.fileURL])
+                }
+                .buttonStyle(.link)
+            }
+            .font(.system(size: 11.5))
+        }
+    }
+
+    private var divider: some View {
+        Rectangle().fill(Color.primary.opacity(0.07)).frame(height: 1).padding(.leading, 12)
+    }
+
+    private func toggleRow(_ title: String, subtitle: String, isOn: Binding<Bool>) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                    .onTapGesture { isOn.wrappedValue.toggle() }
+                Text(subtitle)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Toggle("", isOn: isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+        }
+        .padding(12)
+    }
+
+    @ViewBuilder
+    private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title.uppercased())
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .tracking(0.6)
+            content()
+        }
+    }
+
+    private func addApp() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.application]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.prompt = "Add"
+        if panel.runModal() == .OK {
+            for url in panel.urls {
+                let name = url.deletingPathExtension().lastPathComponent
+                store.add(VaultItem(kind: .app, title: name, target: url.path))
+            }
+        }
+    }
+}
+
+private struct VaultRow: View {
+    @Binding var item: VaultItem
+    @ObservedObject var store: VaultStore
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            icon
+                .frame(width: 24, height: 24)
+
+            VStack(spacing: 4) {
+                TextField("Name", text: $item.title)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 12))
+                TextField("Target — app path, URL or shell command", text: $item.target)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.system(size: 11, design: .monospaced))
+            }
+
+            Picker("", selection: $item.kind) {
+                ForEach(VaultKind.allCases) { kind in
+                    Text(kind.label).tag(kind)
+                }
+            }
+            .labelsHidden()
+            .frame(width: 92)
+
+            Button { store.move(id: item.id, by: -1) } label: {
+                Image(systemName: "arrow.up")
+            }
+            .buttonStyle(.borderless)
+            .help("Move up")
+
+            Button { store.move(id: item.id, by: 1) } label: {
+                Image(systemName: "arrow.down")
+            }
+            .buttonStyle(.borderless)
+            .help("Move down")
+
+            Button { Runner.run(item) } label: {
+                Image(systemName: "play.fill")
+            }
+            .buttonStyle(.borderless)
+            .help("Test this item")
+
+            Button { store.remove(id: item.id) } label: {
+                Image(systemName: "trash")
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.red)
+            .help("Remove")
+        }
+        .padding(8)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.primary.opacity(hovering ? 0.09 : 0.05))
+        )
+        .onHover { hovering = $0 }
+    }
+
+    @ViewBuilder
+    private var icon: some View {
+        if item.kind == .app, FileManager.default.fileExists(atPath: item.target) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: item.target))
+                .resizable()
+                .interpolation(.high)
+        } else {
+            Image(systemName: item.kind.symbol)
+                .resizable()
+                .scaledToFit()
+                .padding(3)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
