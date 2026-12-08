@@ -1,13 +1,11 @@
 import AppKit
 import SwiftUI
 
-/// What drops out of the double chevron.
+/// What drops out of the double chevron: notes, then the vault's items.
 struct PanelView: View {
     @ObservedObject var store: VaultStore
     var onLaunch: (VaultItem) -> Void
     var onSettings: () -> Void
-
-    private var emptyState: Bool { store.items.isEmpty }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -15,11 +13,17 @@ struct PanelView: View {
             separator
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: PanelMetrics.sectionGap) {
-                    if emptyState {
+                    if store.notesVisible {
+                        NotesSection(store: store)
+                    }
+                    if !store.appItems.isEmpty {
+                        appsSection
+                    }
+                    if !store.commandItems.isEmpty {
+                        commandList
+                    }
+                    if store.items.isEmpty && !store.notesVisible {
                         emptyStateView
-                    } else {
-                        if !store.appItems.isEmpty { appGrid }
-                        if !store.commandItems.isEmpty { commandList }
                     }
                 }
                 .padding(.horizontal, 14)
@@ -59,6 +63,10 @@ struct PanelView: View {
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.white.opacity(0.45))
             Spacer()
+            iconButton(store.layoutStyle == .tiles ? "list.bullet" : "square.grid.2x2",
+                       help: store.layoutStyle == .tiles ? "Switch to list" : "Switch to tiles") {
+                store.layoutStyle = store.layoutStyle == .tiles ? .list : .tiles
+            }
             iconButton("plus", help: "Add items") { onSettings() }
             iconButton("gearshape", help: "Settings") { onSettings() }
         }
@@ -78,14 +86,41 @@ struct PanelView: View {
         .help(help)
     }
 
+    @ViewBuilder
+    private var appsSection: some View {
+        switch store.layoutStyle {
+        case .tiles: appGrid
+        case .list: appList
+        }
+    }
+
     private var appGrid: some View {
         LazyVGrid(
-            columns: Array(repeating: GridItem(.flexible(), spacing: PanelMetrics.rowGap), count: PanelMetrics.columns),
+            columns: Array(repeating: GridItem(.flexible(), spacing: PanelMetrics.rowGap),
+                           count: PanelMetrics.columns(style: .tiles, density: store.density)),
             spacing: PanelMetrics.rowGap
         ) {
             ForEach(store.appItems) { item in
-                VaultTile(item: item, showLabel: store.showLabels) {
+                VaultTile(item: item,
+                          artwork: store.artwork[item.id],
+                          showLabel: store.showLabels,
+                          density: store.density) {
                     onLaunch(item)
+                }
+            }
+        }
+    }
+
+    private var appList: some View {
+        VStack(spacing: 0) {
+            ForEach(store.appItems) { item in
+                VaultListRow(item: item,
+                             artwork: store.artwork[item.id],
+                             density: store.density) {
+                    onLaunch(item)
+                }
+                if item.id != store.appItems.last?.id {
+                    rowDivider
                 }
             }
         }
@@ -94,17 +129,21 @@ struct PanelView: View {
     private var commandList: some View {
         VStack(spacing: 0) {
             ForEach(store.commandItems) { item in
-                CommandRow(item: item) {
+                CommandRow(item: item, density: store.density) {
                     onLaunch(item)
                 }
                 if item.id != store.commandItems.last?.id {
-                    Rectangle()
-                        .fill(Color.white.opacity(0.05))
-                        .frame(height: 1)
-                        .padding(.leading, 26)
+                    rowDivider
                 }
             }
         }
+    }
+
+    private var rowDivider: some View {
+        Rectangle()
+            .fill(Color.white.opacity(0.05))
+            .frame(height: 1)
+            .padding(.leading, 26)
     }
 
     private var emptyStateView: some View {
@@ -140,21 +179,97 @@ struct PanelView: View {
     }
 }
 
+// MARK: - Notes
+
+struct NotesSection: View {
+    @ObservedObject var store: VaultStore
+    @State private var hoveringAdd = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Menu {
+                    ForEach(store.notes) { note in
+                        Button {
+                            store.selectNote(note.id)
+                        } label: {
+                            if note.id == store.activeNote?.id {
+                                Label(note.displayTitle, systemImage: "checkmark")
+                            } else {
+                                Text(note.displayTitle)
+                            }
+                        }
+                    }
+                    Divider()
+                    Button("New note") { store.addNote() }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "note.text")
+                            .font(.system(size: 10, weight: .semibold))
+                        Text(store.activeNote?.displayTitle ?? "Notes")
+                            .font(.system(size: 11, weight: .semibold))
+                            .lineLimit(1)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 7.5, weight: .bold))
+                    }
+                    .foregroundStyle(.white.opacity(0.78))
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+
+                Spacer(minLength: 0)
+
+                Text("\(store.notes.count)")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.white.opacity(0.35))
+                Button { store.addNote() } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white.opacity(hoveringAdd ? 0.9 : 0.5))
+                }
+                .buttonStyle(.plain)
+                .onHover { hoveringAdd = $0 }
+                .help("New note")
+            }
+
+            TextEditor(text: Binding(get: { store.activeNoteBody },
+                                    set: { store.updateActiveNote($0) }))
+                .font(.system(size: 11.5))
+                .lineSpacing(2)
+                .scrollContentBackground(.hidden)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 4)
+                .frame(height: 116)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.white.opacity(0.06))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.06), lineWidth: 1)
+                )
+        }
+    }
+}
+
 // MARK: - Rows
 
 private struct VaultTile: View {
     let item: VaultItem
+    let artwork: NSImage?
     let showLabel: Bool
+    let density: Density
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
             VStack(spacing: 5) {
-                ItemIcon(item: item, size: 28)
+                ItemIcon(item: item, artwork: artwork, size: PanelMetrics.tileIconSize(density: density))
                 if showLabel {
                     Text(item.title.isEmpty ? item.kind.label : item.title)
-                        .font(.system(size: 10.5, weight: .medium))
+                        .font(.system(size: density == .compact ? 9.5 : 10.5, weight: .medium))
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .foregroundStyle(.white.opacity(0.85))
@@ -162,7 +277,7 @@ private struct VaultTile: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .frame(height: showLabel ? PanelMetrics.tileHeight : PanelMetrics.tileHeightCompact)
+            .frame(height: PanelMetrics.tileHeight(density: density, labels: showLabel))
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Color.white.opacity(hovering ? 0.14 : 0.05))
@@ -175,25 +290,59 @@ private struct VaultTile: View {
     }
 }
 
-private struct CommandRow: View {
+private struct VaultListRow: View {
     let item: VaultItem
+    let artwork: NSImage?
+    let density: Density
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                ItemIcon(item: item, size: 16)
+                ItemIcon(item: item, artwork: artwork, size: PanelMetrics.listIconSize(density: density))
+                Text(item.title.isEmpty ? item.kind.label : item.title)
+                    .font(.system(size: density == .compact ? 11 : 11.5, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 6)
+            .frame(height: PanelMetrics.listRowHeight(density: density))
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(Color.white.opacity(hovering ? 0.10 : 0.0))
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(item.target)
+    }
+}
+
+private struct CommandRow: View {
+    let item: VaultItem
+    let density: Density
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                ItemIcon(item: item, artwork: nil, size: 16)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.title.isEmpty ? item.target : item.title)
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(.white.opacity(0.9))
                         .lineLimit(1)
-                    Text(item.target)
-                        .font(.system(size: 9.5, design: .monospaced))
-                        .foregroundStyle(.white.opacity(0.4))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                    if density == .normal {
+                        Text(item.target)
+                            .font(.system(size: 9.5, design: .monospaced))
+                            .foregroundStyle(.white.opacity(0.4))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
                 }
                 Spacer(minLength: 0)
             }
@@ -212,11 +361,18 @@ private struct CommandRow: View {
 
 private struct ItemIcon: View {
     let item: VaultItem
+    let artwork: NSImage?
     let size: CGFloat
 
     var body: some View {
         Group {
-            if item.kind == .app, FileManager.default.fileExists(atPath: item.target) {
+            if let artwork = artwork {
+                Image(nsImage: artwork)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fill)
+                    .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+            } else if item.kind == .app, FileManager.default.fileExists(atPath: item.target) {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: item.target))
                     .resizable()
                     .interpolation(.high)

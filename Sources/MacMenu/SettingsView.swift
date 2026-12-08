@@ -24,7 +24,9 @@ struct SettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 header
+                group("Look") { look }
                 group("Behaviour") { behaviour }
+                group("Notes") { notesEditor }
                 group("Vault items") { itemEditor }
             }
             .padding(20)
@@ -50,6 +52,29 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: Look
+
+    private var look: some View {
+        VStack(spacing: 0) {
+            pickerRow("Layout", subtitle: "Tiles for icons, list for reading names.",
+                      selection: Binding(get: { store.layoutStyle }, set: { store.layoutStyle = $0 }),
+                      options: LayoutStyle.allCases.map { ($0.label, $0) })
+            divider
+            pickerRow("Density", subtitle: "Compact fits more; normal is easier to hit.",
+                      selection: Binding(get: { store.density }, set: { store.density = $0 }),
+                      options: Density.allCases.map { ($0.label, $0) })
+            divider
+            toggleRow("Show app names", subtitle: "Labels under the tiles.",
+                      isOn: Binding(get: { store.showLabels }, set: { store.showLabels = $0 }))
+            divider
+            toggleRow("Show notes", subtitle: "The quick-note editor at the top of the panel.",
+                      isOn: Binding(get: { store.showNotes }, set: { store.showNotes = $0 }))
+        }
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.05)))
+    }
+
+    // MARK: Behaviour
+
     private var behaviour: some View {
         VStack(spacing: 0) {
             toggleRow("Open on hover", subtitle: "Opens when the pointer rests on the icon, without a click.",
@@ -57,9 +82,6 @@ struct SettingsView: View {
             divider
             toggleRow("Close after launching", subtitle: "The panel gets out of the way once you pick something.",
                       isOn: Binding(get: { store.closeAfterLaunch }, set: { store.closeAfterLaunch = $0 }))
-            divider
-            toggleRow("Show app names", subtitle: "Labels under the grid tiles.",
-                      isOn: Binding(get: { store.showLabels }, set: { store.showLabels = $0 }))
             divider
             loginRow
         }
@@ -96,6 +118,57 @@ struct SettingsView: View {
         launchAtLogin = LoginItem.isEnabled
     }
 
+    // MARK: Notes
+
+    private var notesEditor: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if store.notes.isEmpty {
+                Text("No notes yet — the panel creates one when you start typing.")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+            } else {
+                VStack(spacing: 8) {
+                    ForEach($store.notes) { $note in
+                        HStack(spacing: 8) {
+                            Image(systemName: "note.text")
+                                .foregroundStyle(.secondary)
+                            TextField("Title", text: $note.title)
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: 140)
+                            Text(note.body.split(separator: "\n").first.map(String.init) ?? "Empty")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            Spacer(minLength: 0)
+                            Button { store.selectNote(note.id) } label: {
+                                Image(systemName: note.id == store.activeNote?.id ? "checkmark.circle.fill" : "circle")
+                            }
+                            .buttonStyle(.borderless)
+                            .help("Make this the active note")
+                            Button { store.removeNote(id: note.id) } label: {
+                                Image(systemName: "trash")
+                            }
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(.red)
+                        }
+                        .padding(8)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.05)))
+                    }
+                }
+            }
+            HStack(spacing: 10) {
+                Button("Add note") { store.addNote(title: "Note \(store.notes.count + 1)") }
+                Text("The note you last edited reopens automatically.")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+            .font(.system(size: 11.5))
+        }
+    }
+
+    // MARK: Items
+
     private var itemEditor: some View {
         VStack(alignment: .leading, spacing: 10) {
             if store.items.isEmpty {
@@ -127,6 +200,8 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: Building blocks
+
     private var divider: some View {
         Rectangle().fill(Color.primary.opacity(0.07)).frame(height: 1).padding(.leading, 12)
     }
@@ -146,6 +221,30 @@ struct SettingsView: View {
             Toggle("", isOn: isOn)
                 .labelsHidden()
                 .toggleStyle(.switch)
+        }
+        .padding(12)
+    }
+
+    private func pickerRow<T: Hashable>(_ title: String, subtitle: String,
+                                        selection: Binding<T>, options: [(String, T)]) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                Text(subtitle)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Picker("", selection: selection) {
+                ForEach(options, id: \.1) { option in
+                    Text(option.0).tag(option.1)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .frame(width: 170)
         }
         .padding(12)
     }
@@ -240,7 +339,12 @@ private struct VaultRow: View {
 
     @ViewBuilder
     private var icon: some View {
-        if item.kind == .app, FileManager.default.fileExists(atPath: item.target) {
+        if let artwork = store.artwork[item.id] {
+            Image(nsImage: artwork)
+                .resizable()
+                .interpolation(.high)
+                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+        } else if item.kind == .app, FileManager.default.fileExists(atPath: item.target) {
             Image(nsImage: NSWorkspace.shared.icon(forFile: item.target))
                 .resizable()
                 .interpolation(.high)

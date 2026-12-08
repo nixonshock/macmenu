@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import CryptoKit
 import Foundation
 
 // MARK: - Item model
@@ -31,6 +32,34 @@ enum VaultKind: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+// MARK: - Presentation preferences
+
+enum LayoutStyle: String, Codable, CaseIterable, Identifiable {
+    case tiles
+    case list
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .tiles: return "Tiles"
+        case .list: return "List"
+        }
+    }
+}
+
+enum Density: String, Codable, CaseIterable, Identifiable {
+    case normal
+    case compact
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .normal: return "Normal"
+        case .compact: return "Compact"
+        }
+    }
+}
+
 struct VaultItem: Codable, Identifiable, Equatable {
     var id: UUID
     var kind: VaultKind
@@ -54,10 +83,51 @@ struct VaultItem: Codable, Identifiable, Equatable {
     }
 }
 
+// MARK: - Notes
+
+struct Note: Codable, Identifiable, Equatable {
+    var id: UUID
+    var title: String
+    var body: String
+    var updatedAt: Date
+
+    init(id: UUID = UUID(), title: String = "Note", body: String = "", updatedAt: Date = Date()) {
+        self.id = id
+        self.title = title
+        self.body = body
+        self.updatedAt = updatedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
+        title = (try? c.decode(String.self, forKey: .title)) ?? "Note"
+        body = (try? c.decode(String.self, forKey: .body)) ?? ""
+        updatedAt = (try? c.decode(Date.self, forKey: .updatedAt)) ?? Date()
+    }
+
+    /// What the picker shows: the title, or the first line of the body.
+    var displayTitle: String {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { return trimmed }
+        let firstLine = body
+            .split(separator: "\n", omittingEmptySubsequences: true)
+            .first
+            .map(String.init) ?? ""
+        let clipped = firstLine.trimmingCharacters(in: .whitespaces)
+        return clipped.isEmpty ? "Untitled" : String(clipped.prefix(28))
+    }
+}
+
 // MARK: - Persistence
 
 final class VaultStore: ObservableObject {
     @Published var items: [VaultItem] = [] { didSet { scheduleSave() } }
+    @Published var notes: [Note] = [] { didSet { scheduleSave() } }
+    @Published var activeNoteID: UUID? = nil { didSet { scheduleSave() } }
+
+    /// Loaded link artwork. Not persisted — refetched from the cache on launch.
+    @Published var artwork: [UUID: NSImage] = [:]
 
     @Published var openOnHover: Bool = false {
         didSet { defaults.set(openOnHover, forKey: Keys.openOnHover) }
@@ -68,19 +138,44 @@ final class VaultStore: ObservableObject {
     @Published var showLabels: Bool = true {
         didSet { defaults.set(showLabels, forKey: Keys.showLabels) }
     }
+    @Published var showNotes: Bool = true {
+        didSet {
+            defaults.set(showNotes, forKey: Keys.showNotes)
+            objectWillChange.send()
+        }
+    }
+    @Published var layoutStyle: LayoutStyle = .tiles {
+        didSet {
+            defaults.set(layoutStyle.rawValue, forKey: Keys.layoutStyle)
+            objectWillChange.send()
+        }
+    }
+    @Published var density: Density = .normal {
+        didSet {
+            defaults.set(density.rawValue, forKey: Keys.density)
+            objectWillChange.send()
+        }
+    }
 
     enum Keys {
         static let openOnHover = "openOnHover"
         static let closeAfterLaunch = "closeAfterLaunch"
         static let showLabels = "showLabels"
+        static let showNotes = "showNotes"
+        static let layoutStyle = "layoutStyle"
+        static let density = "density"
     }
 
     private struct Snapshot: Codable {
         var version: Int
         var items: [VaultItem]
+        var notes: [Note]
+        var activeNoteID: UUID?
 
-        init(items: [VaultItem], version: Int = 1) {
+        init(items: [VaultItem], notes: [Note], activeNoteID: UUID?, version: Int = 2) {
             self.items = items
+            self.notes = notes
+            self.activeNoteID = activeNoteID
             self.version = version
         }
 
@@ -88,6 +183,8 @@ final class VaultStore: ObservableObject {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             version = (try? c.decode(Int.self, forKey: .version)) ?? 1
             items = (try? c.decode([VaultItem].self, forKey: .items)) ?? []
+            notes = (try? c.decode([Note].self, forKey: .notes)) ?? []
+            activeNoteID = try? c.decode(UUID.self, forKey: .activeNoteID)
         }
     }
 
@@ -99,12 +196,19 @@ final class VaultStore: ObservableObject {
         defaults.register(defaults: [
             Keys.openOnHover: false,
             Keys.closeAfterLaunch: true,
-            Keys.showLabels: true
+            Keys.showLabels: true,
+            Keys.showNotes: true,
+            Keys.layoutStyle: LayoutStyle.tiles.rawValue,
+            Keys.density: Density.normal.rawValue
         ])
         openOnHover = defaults.bool(forKey: Keys.openOnHover)
         closeAfterLaunch = defaults.bool(forKey: Keys.closeAfterLaunch)
         showLabels = defaults.bool(forKey: Keys.showLabels)
+        showNotes = defaults.bool(forKey: Keys.showNotes)
+        layoutStyle = LayoutStyle(rawValue: defaults.string(forKey: Keys.layoutStyle) ?? "") ?? .tiles
+        density = Density(rawValue: defaults.string(forKey: Keys.density) ?? "") ?? .normal
         load()
+        loadArtwork()
     }
 
     var folderURL: URL {
@@ -123,12 +227,16 @@ final class VaultStore: ObservableObject {
             return
         }
         items = snapshot.items
+        notes = snapshot.notes
+        activeNoteID = snapshot.activeNoteID
+        if activeNoteID == nil { activeNoteID = notes.first?.id }
     }
 
     func save() {
         do {
             try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: true)
-            let data = try JSONEncoder().encode(Snapshot(items: items))
+            let snapshot = Snapshot(items: items, notes: notes, activeNoteID: activeNoteID)
+            let data = try JSONEncoder().encode(snapshot)
             try data.write(to: fileURL, options: .atomic)
         } catch {
             NSLog("MacMenu: could not save vault: \(error.localizedDescription)")
@@ -143,8 +251,11 @@ final class VaultStore: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
     }
 
+    // MARK: Items
+
     func add(_ item: VaultItem) {
         items.append(item)
+        if item.kind == .url { fetchArtwork(for: item) }
     }
 
     func remove(id: UUID) {
@@ -160,38 +271,69 @@ final class VaultStore: ObservableObject {
 
     var appItems: [VaultItem] { items.filter { $0.kind != .command } }
     var commandItems: [VaultItem] { items.filter { $0.kind == .command } }
-}
 
-// MARK: - Panel geometry
+    // MARK: Notes
 
-enum PanelMetrics {
-    static let width: CGFloat = 340
-    static let maxHeight: CGFloat = 560
-    static let columns = 4
+    var activeNote: Note? {
+        if let id = activeNoteID, let match = notes.first(where: { $0.id == id }) { return match }
+        return notes.first
+    }
 
-    static let headerHeight: CGFloat = 42
-    static let footerHeight: CGFloat = 28
-    static let contentPadding: CGFloat = 24
-    static let tileHeight: CGFloat = 66
-    static let tileHeightCompact: CGFloat = 42
-    static let commandRowHeight: CGFloat = 34
-    static let sectionGap: CGFloat = 14
-    static let rowGap: CGFloat = 8
+    @discardableResult
+    func addNote(title: String = "Note") -> Note {
+        let note = Note(title: title)
+        notes.append(note)
+        activeNoteID = note.id
+        return note
+    }
 
-    static func height(apps: Int, commands: Int, showLabels: Bool) -> CGFloat {
-        if apps == 0 && commands == 0 {
-            return headerHeight + footerHeight + 108
+    func removeNote(id: UUID) {
+        notes.removeAll { $0.id == id }
+        if activeNoteID == id { activeNoteID = notes.first?.id }
+    }
+
+    func selectNote(_ id: UUID) {
+        activeNoteID = id
+    }
+
+    func updateActiveNote(_ text: String) {
+        guard !notes.isEmpty else {
+            addNote()
+            updateActiveNote(text)
+            return
         }
-        var content: CGFloat = 0
-        if apps > 0 {
-            let rows = Int(ceil(Double(apps) / Double(columns)))
-            let tile = showLabels ? tileHeight : tileHeightCompact
-            content += CGFloat(rows) * tile + CGFloat(max(0, rows - 1)) * rowGap
+        let id = activeNoteID ?? notes[0].id
+        guard let index = notes.firstIndex(where: { $0.id == id }) else { return }
+        if notes[index].body == text { return }
+        notes[index].body = text
+        notes[index].updatedAt = Date()
+    }
+
+    var activeNoteBody: String { activeNote?.body ?? "" }
+
+    /// Keeps the panel honest about height: notes area only counts when it is shown.
+    var notesVisible: Bool { showNotes && !notes.isEmpty }
+
+    // MARK: Link artwork
+
+    private func loadArtwork() {
+        for item in items where item.kind == .url {
+            if let image = IconLoader.shared.cachedImage(for: item.target) {
+                artwork[item.id] = image
+            } else {
+                fetchArtwork(for: item)
+            }
         }
-        if commands > 0 {
-            if apps > 0 { content += sectionGap }
-            content += CGFloat(commands) * commandRowHeight
+    }
+
+    func fetchArtwork(for item: VaultItem) {
+        guard item.kind == .url, artwork[item.id] == nil else { return }
+        let target = item.target
+        let id = item.id
+        Task { @MainActor in
+            if let image = await IconLoader.shared.image(for: target) {
+                self.artwork[id] = image
+            }
         }
-        return min(maxHeight, headerHeight + footerHeight + contentPadding + content)
     }
 }

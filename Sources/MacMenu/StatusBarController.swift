@@ -157,7 +157,10 @@ final class StatusBarController: NSObject {
     private func currentSize() -> NSSize {
         let height = PanelMetrics.height(apps: store.appItems.count,
                                          commands: store.commandItems.count,
-                                         showLabels: store.showLabels)
+                                         showLabels: store.showLabels,
+                                         style: store.layoutStyle,
+                                         density: store.density,
+                                         notesVisible: store.notesVisible)
         return NSSize(width: PanelMetrics.width, height: height)
     }
 
@@ -199,6 +202,11 @@ final class StatusBarController: NSObject {
         guard isShown else { return }
         guard let host = host else { return }
         let size = currentSize()
+        // Typing in a note publishes on every keystroke; only touch the frame when the
+        // computed size actually changed, or the panel flickers while you write.
+        if abs(panel.frame.width - size.width) < 0.5, abs(panel.frame.height - size.height) < 0.5 {
+            return
+        }
         let top = panel.frame.maxY
         host.frame = NSRect(origin: .zero, size: size)
         var frame = panel.frame
