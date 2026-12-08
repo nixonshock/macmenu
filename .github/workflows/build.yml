@@ -57,7 +57,7 @@ jobs:
             || python3 -m pip install --quiet dmgbuild
           rm -f MacMenu.dmg
           if ! python3 -m dmgbuild -s Support/dmg-settings.py MacMenu MacMenu.dmg; then
-            echo "dmgbuild failed — falling back to a plain image"
+            echo "::warning::dmgbuild failed — the install window will be unstyled"
             STAGE="build/dmg"
             rm -rf "$STAGE"; mkdir -p "$STAGE"
             cp -R build/MacMenu.app "$STAGE/"

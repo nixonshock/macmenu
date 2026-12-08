@@ -3,11 +3,19 @@
 dmgbuild writes the .DS_Store directly, so this works on a headless CI runner where
 create-dmg / Finder AppleScript styling cannot. icon_locations uses a TOP-LEFT
 origin and must line up with the arrow drawn into dmg-background.png.
+
+Note: dmgbuild exec()s this file without defining `__file__`, so the repo root is
+derived from the working directory it is invoked in.
 """
 
 import os
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.getcwd()
+if not os.path.isdir(os.path.join(ROOT, "build")):
+    try:
+        ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    except NameError:
+        ROOT = os.getcwd()
 
 files = [os.path.join(ROOT, "build", "MacMenu.app")]
 symlinks = {"Applications": "/Applications"}
