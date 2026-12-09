@@ -20,6 +20,7 @@ struct SettingsView: View {
     @State private var launchAtLogin = LoginItem.isEnabled
     @State private var loginError: String?
     @State private var repairLog: [String] = []
+    @State private var hoveredAction: String?
 
     var body: some View {
         ScrollView {
@@ -156,25 +157,44 @@ struct SettingsView: View {
                         .foregroundStyle(Color.secondary)
                     Spacer()
                 }
-                HStack(spacing: 10) {
-                    Button("Fix Permission") {
+                HStack(spacing: 8) {
+                    Button {
                         repairLog = PermissionRepair.fix()
                         store.refreshTrust()
+                    } label: {
+                        Label("Fix Permission", systemImage: "wrench.and.screwdriver")
                     }
+                    .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
-                    Button("Request Permission") { AXMirror.requestPermission() }
-                    Button("Open Accessibility…") { AXMirror.openAccessibilitySettings() }
-                    Button("Recheck") { store.refreshTrust() }
-                    Button("Relaunch MacMenu") { AppControl.relaunch() }
-                    Button("Scan now") { store.scanMenuBar() }
-                    Button("Export dump") {
+
+                    Spacer(minLength: 8)
+
+                    iconAction("arrow.clockwise", "Recheck whether macOS has granted Accessibility") {
+                        store.refreshTrust()
+                    }
+                    iconAction("arrow.triangle.2.circlepath", "Relaunch MacMenu so macOS picks up the change") {
+                        AppControl.relaunch()
+                    }
+                    iconAction("lock.shield", "Open Privacy & Security → Accessibility") {
+                        AXMirror.openAccessibilitySettings()
+                    }
+                    iconAction("magnifyingglass", "Scan the menu bar again") {
+                        store.scanMenuBar()
+                    }
+                    iconAction("square.and.arrow.up", "Write ax-dump.json and reveal it in Finder") {
                         if let url = store.exportMenuBarDump() {
                             NSWorkspace.shared.activateFileViewerSelecting([url])
                         }
                     }
-                    Spacer()
                 }
                 .font(.system(size: 11))
+
+                // Hovering an icon explains it here, so the row can stay small.
+                Text(hoveredAction ?? "Fix Permission clears old entries, ejects installer volumes and asks macOS again.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(hoveredAction == nil ? Color.secondary : Color.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 if !repairLog.isEmpty {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(repairLog, id: \.self) { line in
@@ -209,6 +229,29 @@ struct SettingsView: View {
             mirrorCuration
         }
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.05)))
+    }
+
+    private func iconAction(_ symbol: String, _ detail: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 26, height: 22)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(Color.primary.opacity(hoveredAction == detail ? 0.14 : 0.06))
+                )
+                .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in
+            if inside {
+                hoveredAction = detail
+            } else if hoveredAction == detail {
+                hoveredAction = nil
+            }
+        }
+        .help(detail)
     }
 
     private var appCopiesNote: some View {
