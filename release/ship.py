@@ -78,30 +78,66 @@ head = subprocess.run(['git', '-C', os.path.expanduser('~/macmenu'), 'rev-parse'
                       capture_output=True, text=True).stdout.strip()
 print('head', head[:8], flush=True)
 
-run = None
-deadline = time.time() + 70 * 60
-while time.time() < deadline:
-    status, runs = api('GET', f'/repos/{OWNER}/{REPO}/actions/runs?branch=main&per_page=10')
-    for candidate in runs.get('workflow_runs', []):
-        if candidate['head_sha'] == head:
-            run = candidate
-            break
-    if run and run['status'] == 'completed':
-        break
-    print(time.strftime('%H:%M:%S'), run['status'] if run else 'no run yet',
-          run.get('conclusion') if run else '', 'attempt', run.get('run_attempt') if run else '', flush=True)
-    time.sleep(20)
 
-if not run or run['status'] != 'completed':
-    print('TIMED OUT waiting for the build')
-    sys.exit(2)
-print('run', run['id'], run['conclusion'], 'attempt', run['run_attempt'], flush=True)
-if run['conclusion'] != 'success':
+def find_run(sha):
+    """Newest run for this commit — reruns keep the same id but bump run_attempt."""
+    status, runs = api('GET', f'/repos/{OWNER}/{REPO}/actions/runs?branch=main&per_page=10')
+    best = None
+    for candidate in runs.get('workflow_runs', []):
+        if candidate['head_sha'] == sha:
+            if best is None or candidate['id'] > best['id']:
+                best = candidate
+    return best
+
+
+def wait_for_run(sha):
+    deadline = time.time() + 70 * 60
+    while time.time() < deadline:
+        run = find_run(sha)
+        if run and run['status'] == 'completed':
+            return run
+        print(time.strftime('%H:%M:%S'), run['status'] if run else 'no run yet',
+              run.get('conclusion') if run else '',
+              'attempt', run.get('run_attempt') if run else '', flush=True)
+        time.sleep(20)
+    return None
+
+
+def runner_never_picked_it(run):
+    """macOS runners frequently hit capacity: the job is cancelled before any step runs.
+    That is not a build failure, so retry it instead of reporting a red build."""
+    status, jobs = api('GET', f'/repos/{OWNER}/{REPO}/actions/runs/{run["id"]}/jobs')
+    for job in jobs.get('jobs', []):
+        if job.get('conclusion') == 'cancelled':
+            return True
+        for step in job.get('steps', []):
+            if step.get('name') and step['name'] != 'Set up job' and step.get('conclusion') not in (None, 'success', 'skipped'):
+                return False
+    return False
+
+
+run = None
+for attempt in range(1, 6):
+    run = wait_for_run(head)
+    if not run:
+        print('TIMED OUT waiting for the build')
+        sys.exit(2)
+    print('run', run['id'], run['conclusion'], 'attempt', run['run_attempt'], flush=True)
+    if run['conclusion'] == 'success':
+        break
+    if runner_never_picked_it(run):
+        print('runner capacity — re-running the same job', flush=True)
+        api('POST', f'/repos/{OWNER}/{REPO}/actions/runs/{run["id"]}/rerun', {'enable_debug_logging': False})
+        time.sleep(20)
+        continue
     status, jobs = api('GET', f'/repos/{OWNER}/{REPO}/actions/runs/{run["id"]}/jobs')
     for job in jobs.get('jobs', []):
         for step in job.get('steps', []):
             if step['conclusion'] not in (None, 'success', 'skipped'):
                 print('FAILED STEP:', step['name'], step['conclusion'])
+    sys.exit(1)
+else:
+    print('build never went green')
     sys.exit(1)
 
 # 2. pull the artifacts
