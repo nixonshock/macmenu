@@ -157,6 +157,17 @@ final class VaultStore: ObservableObject {
         }
     }
 
+    /// Mirroring another app's status items needs Accessibility permission.
+    @Published var mirrorEnabled: Bool = false {
+        didSet {
+            defaults.set(mirrorEnabled, forKey: Keys.mirrorEnabled)
+            if !mirrorEnabled { mirrorItems = [] }
+            objectWillChange.send()
+        }
+    }
+    @Published var mirrorItems: [MirrorItem] = []
+    @Published var axTrusted: Bool = AXMirror.isTrusted
+
     enum Keys {
         static let openOnHover = "openOnHover"
         static let closeAfterLaunch = "closeAfterLaunch"
@@ -164,6 +175,7 @@ final class VaultStore: ObservableObject {
         static let showNotes = "showNotes"
         static let layoutStyle = "layoutStyle"
         static let density = "density"
+        static let mirrorEnabled = "mirrorEnabled"
     }
 
     private struct Snapshot: Codable {
@@ -200,7 +212,8 @@ final class VaultStore: ObservableObject {
             Keys.showLabels: true,
             Keys.showNotes: true,
             Keys.layoutStyle: LayoutStyle.tiles.rawValue,
-            Keys.density: Density.normal.rawValue
+            Keys.density: Density.normal.rawValue,
+            Keys.mirrorEnabled: false
         ])
         openOnHover = defaults.bool(forKey: Keys.openOnHover)
         closeAfterLaunch = defaults.bool(forKey: Keys.closeAfterLaunch)
@@ -208,6 +221,7 @@ final class VaultStore: ObservableObject {
         showNotes = defaults.bool(forKey: Keys.showNotes)
         layoutStyle = LayoutStyle(rawValue: defaults.string(forKey: Keys.layoutStyle) ?? "") ?? .tiles
         density = Density(rawValue: defaults.string(forKey: Keys.density) ?? "") ?? .normal
+        mirrorEnabled = defaults.bool(forKey: Keys.mirrorEnabled)
         load()
         // First run: open with a usable note area instead of an empty section with no way in.
         if notes.isEmpty && !fileExisted {
@@ -324,6 +338,31 @@ final class VaultStore: ObservableObject {
     /// even before the first note exists — an empty section is what made the editor
     /// impossible to find.
     var notesVisible: Bool { showNotes }
+
+    // MARK: Menu-bar mirror
+
+    var mirrorVisible: Bool { mirrorEnabled }
+
+    /// Reads other apps' status items. Runs off the main thread: each AX round trip can
+    /// block for a fraction of a second and there are dozens of apps.
+    func scanMenuBar() {
+        axTrusted = AXMirror.isTrusted
+        guard mirrorEnabled, axTrusted else {
+            if !mirrorItems.isEmpty { mirrorItems = [] }
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let items = AXMirror.scan()
+            DispatchQueue.main.async {
+                self?.mirrorItems = items
+            }
+        }
+    }
+
+    @discardableResult
+    func exportMenuBarDump() -> URL? {
+        AXMirror.exportDump(to: folderURL)
+    }
 
     // MARK: Link artwork
 

@@ -85,6 +85,9 @@ final class StatusBarController: NSObject {
                 guard let self = self else { return }
                 self.hide()
                 self.onSettings()
+            },
+            onClose: { [weak self] in
+                self?.hide()
             }
         )
         let hosting = NSHostingView(rootView: view)
@@ -160,7 +163,8 @@ final class StatusBarController: NSObject {
                                          showLabels: store.showLabels,
                                          style: store.layoutStyle,
                                          density: store.density,
-                                         notesVisible: store.notesVisible)
+                                         notesVisible: store.notesVisible,
+                                         mirrorRows: store.mirrorItems.count)
         return NSSize(width: PanelMetrics.width, height: height)
     }
 
@@ -188,6 +192,7 @@ final class StatusBarController: NSObject {
         isShown = true
         installDismissMonitors()
         updateHoverTimer()
+        if store.mirrorEnabled { store.scanMenuBar() }
     }
 
     func hide() {

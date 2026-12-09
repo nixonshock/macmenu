@@ -13,6 +13,7 @@ enum PanelMetrics {
     static let rowGap: CGFloat = 8
     static let notesHeight: CGFloat = 150
     static let commandRowHeight: CGFloat = 34
+    static let mirrorRowHeight: CGFloat = 26
 
     static func tileHeight(density: Density, labels: Bool) -> CGFloat {
         let base: CGFloat = density == .compact ? 44 : 66
@@ -37,9 +38,10 @@ enum PanelMetrics {
     }
 
     static func height(apps: Int, commands: Int, showLabels: Bool, style: LayoutStyle,
-                       density: Density, notesVisible: Bool) -> CGFloat {
+                       density: Density, notesVisible: Bool, mirrorRows: Int = 0) -> CGFloat {
         var sections: [CGFloat] = []
         if notesVisible { sections.append(notesHeight) }
+        if mirrorRows > 0 { sections.append(CGFloat(mirrorRows) * mirrorRowHeight) }
 
         if apps > 0 {
             if style == .tiles {

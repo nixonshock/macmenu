@@ -26,6 +26,7 @@ struct SettingsView: View {
                 header
                 group("Look") { look }
                 group("Behaviour") { behaviour }
+                group("Menu bar mirror") { mirrorSection }
                 group("Notes") { notesEditor }
                 group("Vault items") { itemEditor }
             }
@@ -116,6 +117,49 @@ struct SettingsView: View {
             loginError = error.localizedDescription
         }
         launchAtLogin = LoginItem.isEnabled
+    }
+
+    // MARK: Menu bar mirror
+
+    private var mirrorSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            toggleRow("Mirror other apps' menu bar items",
+                      subtitle: "Lists their status titles inside the vault. Needs Accessibility permission.",
+                      isOn: Binding(get: { store.mirrorEnabled }, set: { on in
+                          store.mirrorEnabled = on
+                          if on { store.scanMenuBar() }
+                      }))
+            divider
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(store.axTrusted ? Color.green : Color.orange)
+                        .frame(width: 7, height: 7)
+                    Text(store.axTrusted ? "Accessibility granted — \(store.mirrorItems.count) item(s) readable"
+                                         : "Accessibility not granted")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Color.secondary)
+                    Spacer()
+                }
+                HStack(spacing: 10) {
+                    Button("Open Accessibility…") { AXMirror.openAccessibilitySettings() }
+                    Button("Scan now") { store.scanMenuBar() }
+                    Button("Export dump") {
+                        if let url = store.exportMenuBarDump() {
+                            NSWorkspace.shared.activateFileViewerSelecting([url])
+                        }
+                    }
+                    Spacer()
+                }
+                .font(.system(size: 11))
+                Text("The dump records every menu bar item macOS exposes, including ones MacMenu cannot read — send it over if the list comes up short.")
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(12)
+        }
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.05)))
     }
 
     // MARK: Notes

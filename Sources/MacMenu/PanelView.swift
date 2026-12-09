@@ -6,6 +6,7 @@ struct PanelView: View {
     @ObservedObject var store: VaultStore
     var onLaunch: (VaultItem) -> Void
     var onSettings: () -> Void
+    var onClose: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -15,6 +16,13 @@ struct PanelView: View {
                 VStack(alignment: .leading, spacing: PanelMetrics.sectionGap) {
                     if store.notesVisible {
                         NotesSection(store: store)
+                    }
+                    if store.mirrorVisible {
+                        MirrorSection(store: store,
+                                      onSettings: onSettings,
+                                      onPress: { item in
+                                          if AXMirror.press(item.element) { onClose() }
+                                      })
                     }
                     if !store.appItems.isEmpty {
                         appsSection
@@ -176,6 +184,105 @@ struct PanelView: View {
         }
         .padding(.horizontal, 14)
         .frame(height: PanelMetrics.footerHeight)
+    }
+}
+
+// MARK: - Mirrored menu-bar items
+
+struct MirrorSection: View {
+    @ObservedObject var store: VaultStore
+    var onSettings: () -> Void
+    var onPress: (MirrorItem) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !store.axTrusted {
+                permissionRow
+            } else if store.mirrorItems.isEmpty {
+                Text("Nothing readable in the menu bar yet")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.white.opacity(0.4))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 4)
+            } else {
+                ForEach(store.mirrorItems) { item in
+                    MirrorRow(item: item) { onPress(item) }
+                    if item.id != store.mirrorItems.last?.id {
+                        Rectangle()
+                            .fill(Color.white.opacity(0.05))
+                            .frame(height: 1)
+                            .padding(.leading, 24)
+                    }
+                }
+            }
+        }
+    }
+
+    private var permissionRow: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Accessibility permission needed")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.88))
+            Text("Allow MacMenu in System Settings → Privacy & Security → Accessibility to read other apps' menu bar items.")
+                .font(.system(size: 10.5))
+                .foregroundStyle(.white.opacity(0.5))
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Open System Settings") { AXMirror.openAccessibilitySettings() }
+                .buttonStyle(.plain)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 2)
+    }
+}
+
+private struct MirrorRow: View {
+    let item: MirrorItem
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Group {
+                    if let icon = item.icon {
+                        Image(nsImage: icon)
+                            .resizable()
+                            .interpolation(.high)
+                    } else {
+                        Image(systemName: "menubar.rectangle")
+                            .resizable()
+                            .scaledToFit()
+                            .padding(2)
+                            .foregroundStyle(.white.opacity(0.6))
+                    }
+                }
+                .frame(width: 14, height: 14)
+
+                Text(item.label)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .lineLimit(1)
+
+                Spacer(minLength: 6)
+
+                Text(item.value)
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.62))
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 6)
+            .frame(height: PanelMetrics.mirrorRowHeight)
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(Color.white.opacity(hovering ? 0.10 : 0.0))
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help("\(item.appName) — click to open its menu")
     }
 }
 
