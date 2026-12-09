@@ -77,6 +77,7 @@ struct PanelView: View {
             }
             iconButton("plus", help: "Add items") { onSettings() }
             iconButton("gearshape", help: "Settings") { onSettings() }
+            iconButton("xmark", help: "Close (esc)") { onClose() }
         }
         .padding(.horizontal, 14)
         .frame(height: PanelMetrics.headerHeight)
