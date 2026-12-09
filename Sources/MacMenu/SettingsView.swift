@@ -156,6 +156,7 @@ struct SettingsView: View {
                     Spacer()
                 }
                 HStack(spacing: 10) {
+                    Button("Request Permission") { AXMirror.requestPermission() }
                     Button("Open Accessibility…") { AXMirror.openAccessibilitySettings() }
                     Button("Recheck") { store.refreshTrust() }
                     Button("Relaunch MacMenu") { AppControl.relaunch() }
@@ -173,6 +174,7 @@ struct SettingsView: View {
                     .foregroundStyle(Color.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                appCopiesNote
                 if !store.axTrusted {
                     Text("Granted but still not seen? Each build is a new ad-hoc signature, so macOS keeps the old entry: in System Settings select MacMenu, click − to remove it, then add the app from Applications again — or press Relaunch MacMenu.")
                         .font(.system(size: 10))
@@ -189,6 +191,25 @@ struct SettingsView: View {
             mirrorCuration
         }
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.05)))
+    }
+
+    private var appCopiesNote: some View {
+        let copies = AppControl.copiesOfApp()
+        return Group {
+            if copies.count > 1 {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(copies.count) copies of MacMenu.app found — macOS grants permission per copy, so only the /Applications one counts:")
+                        .font(.system(size: 10))
+                        .foregroundStyle(Color.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ForEach(copies, id: \.self) { path in
+                        Text(path)
+                            .font(.system(size: 9.5, design: .monospaced))
+                            .foregroundStyle(Color.secondary)
+                    }
+                }
+            }
+        }
     }
 
     private func pinnedRow(_ key: String) -> some View {

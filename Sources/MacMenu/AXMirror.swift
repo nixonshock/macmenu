@@ -21,6 +21,14 @@ struct MirrorItem: Identifiable {
 enum AXMirror {
     static var isTrusted: Bool { AXIsProcessTrusted() }
 
+    /// Asks macOS to register *this* binary for Accessibility. Using the system prompt
+    /// matters: a grant added by hand can bind to a different copy or to a previous
+    /// build's signature, which reads as "granted but not trusted".
+    static func requestPermission() {
+        let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(options)
+    }
+
     static func openAccessibilitySettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
             NSWorkspace.shared.open(url)

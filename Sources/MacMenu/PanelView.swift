@@ -242,7 +242,7 @@ struct MirrorSection: View {
                 .font(.system(size: 10.5))
                 .foregroundStyle(.white.opacity(0.5))
                 .fixedSize(horizontal: false, vertical: true)
-            Button("Open System Settings") { AXMirror.openAccessibilitySettings() }
+            Button("Request Permission") { AXMirror.requestPermission() }
                 .buttonStyle(.plain)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Color.accentColor)
