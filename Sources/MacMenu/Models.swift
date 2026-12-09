@@ -168,6 +168,17 @@ final class VaultStore: ObservableObject {
     @Published var mirrorItems: [MirrorItem] = []
     @Published var axTrusted: Bool = AXMirror.isTrusted
 
+    /// Which mirrored items to show in the vault, in the order the user arranged.
+    @Published var mirrorPins: [String] = [] { didSet { scheduleSave() } }
+
+    /// "MacMenu is the last icon": inflate a spacer to push the neighbouring icons away.
+    @Published var hideRest: Bool = false {
+        didSet {
+            defaults.set(hideRest, forKey: Keys.hideRest)
+            objectWillChange.send()
+        }
+    }
+
     enum Keys {
         static let openOnHover = "openOnHover"
         static let closeAfterLaunch = "closeAfterLaunch"
@@ -176,6 +187,7 @@ final class VaultStore: ObservableObject {
         static let layoutStyle = "layoutStyle"
         static let density = "density"
         static let mirrorEnabled = "mirrorEnabled"
+        static let hideRest = "hideRest"
     }
 
     private struct Snapshot: Codable {
@@ -183,11 +195,13 @@ final class VaultStore: ObservableObject {
         var items: [VaultItem]
         var notes: [Note]
         var activeNoteID: UUID?
+        var mirrorPins: [String]
 
-        init(items: [VaultItem], notes: [Note], activeNoteID: UUID?, version: Int = 2) {
+        init(items: [VaultItem], notes: [Note], activeNoteID: UUID?, mirrorPins: [String], version: Int = 3) {
             self.items = items
             self.notes = notes
             self.activeNoteID = activeNoteID
+            self.mirrorPins = mirrorPins
             self.version = version
         }
 
@@ -197,6 +211,7 @@ final class VaultStore: ObservableObject {
             items = (try? c.decode([VaultItem].self, forKey: .items)) ?? []
             notes = (try? c.decode([Note].self, forKey: .notes)) ?? []
             activeNoteID = try? c.decode(UUID.self, forKey: .activeNoteID)
+            mirrorPins = (try? c.decode([String].self, forKey: .mirrorPins)) ?? []
         }
     }
 
@@ -213,7 +228,8 @@ final class VaultStore: ObservableObject {
             Keys.showNotes: true,
             Keys.layoutStyle: LayoutStyle.tiles.rawValue,
             Keys.density: Density.normal.rawValue,
-            Keys.mirrorEnabled: false
+            Keys.mirrorEnabled: false,
+            Keys.hideRest: false
         ])
         openOnHover = defaults.bool(forKey: Keys.openOnHover)
         closeAfterLaunch = defaults.bool(forKey: Keys.closeAfterLaunch)
@@ -222,6 +238,7 @@ final class VaultStore: ObservableObject {
         layoutStyle = LayoutStyle(rawValue: defaults.string(forKey: Keys.layoutStyle) ?? "") ?? .tiles
         density = Density(rawValue: defaults.string(forKey: Keys.density) ?? "") ?? .normal
         mirrorEnabled = defaults.bool(forKey: Keys.mirrorEnabled)
+        hideRest = defaults.bool(forKey: Keys.hideRest)
         load()
         // First run: open with a usable note area instead of an empty section with no way in.
         if notes.isEmpty && !fileExisted {
@@ -252,13 +269,15 @@ final class VaultStore: ObservableObject {
         items = snapshot.items
         notes = snapshot.notes
         activeNoteID = snapshot.activeNoteID
+        mirrorPins = snapshot.mirrorPins
         if activeNoteID == nil { activeNoteID = notes.first?.id }
     }
 
     func save() {
         do {
             try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: true)
-            let snapshot = Snapshot(items: items, notes: notes, activeNoteID: activeNoteID)
+            let snapshot = Snapshot(items: items, notes: notes, activeNoteID: activeNoteID,
+                                    mirrorPins: mirrorPins)
             let data = try JSONEncoder().encode(snapshot)
             try data.write(to: fileURL, options: .atomic)
         } catch {
@@ -342,6 +361,27 @@ final class VaultStore: ObservableObject {
     // MARK: Menu-bar mirror
 
     var mirrorVisible: Bool { mirrorEnabled }
+
+    /// Only the items the user picked, in their chosen order.
+    var pinnedMirror: [MirrorItem] {
+        let byKey = Dictionary(mirrorItems.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+        return mirrorPins.compactMap { byKey[$0] }
+    }
+
+    func togglePin(_ key: String) {
+        if let index = mirrorPins.firstIndex(of: key) {
+            mirrorPins.remove(at: index)
+        } else {
+            mirrorPins.append(key)
+        }
+    }
+
+    func movePin(_ key: String, by delta: Int) {
+        guard let index = mirrorPins.firstIndex(of: key) else { return }
+        let target = index + delta
+        guard target >= 0, target < mirrorPins.count else { return }
+        mirrorPins.swapAt(index, target)
+    }
 
     /// Reads other apps' status items. Runs off the main thread: each AX round trip can
     /// block for a fraction of a second and there are dozens of apps.

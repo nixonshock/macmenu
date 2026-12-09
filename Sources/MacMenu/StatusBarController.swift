@@ -29,6 +29,7 @@ final class StatusBarController: NSObject {
     private let store: VaultStore
     private let onSettings: () -> Void
     private let statusItem: NSStatusItem
+    private let spacerItem: NSStatusItem
     private let panel: VaultPanel
     private var host: NSHostingView<PanelView>?
     private var isShown = false
@@ -44,8 +45,13 @@ final class StatusBarController: NSObject {
         self.store = store
         self.onSettings = onSettings
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        // Created after the main item so it sits to its LEFT: inflating it pushes the
+        // neighbouring icons off-screen, leaving MacMenu as the last icon.
+        self.spacerItem = NSStatusBar.system.statusItem(withLength: 0)
         self.panel = VaultPanel(size: NSSize(width: PanelMetrics.width, height: 240))
         super.init()
+        spacerItem.button?.isEnabled = false
+        spacerItem.length = 0
         configureButton()
         buildHost()
         observe()
@@ -101,7 +107,11 @@ final class StatusBarController: NSObject {
     private func observe() {
         store.objectWillChange
             .sink { [weak self] _ in
-                DispatchQueue.main.async { self?.resizeIfShown() }
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    self.resizeIfShown()
+                    self.applySpacer(revealed: self.isShown)
+                }
             }
             .store(in: &cancellables)
 
@@ -155,6 +165,25 @@ final class StatusBarController: NSObject {
         }
     }
 
+    // MARK: Spacer ("MacMenu is the last icon")
+
+    private func spacerTargetLength() -> CGFloat {
+        guard store.hideRest else { return 0 }
+        let widest = NSScreen.screens.map { $0.frame.width }.max() ?? 1440
+        // macOS 27 discards a status item once its length reaches half the display width,
+        // so stay just under that cliff instead of asking for 10,000pt.
+        return max(180, min(9000, widest * 0.5 - 140))
+    }
+
+    /// While the vault is open the icons come back, so the panel does not hide what the
+    /// user just revealed.
+    private func applySpacer(revealed: Bool = false) {
+        let target: CGFloat = revealed ? 0 : spacerTargetLength()
+        if abs(spacerItem.length - target) > 0.5 {
+            spacerItem.length = target
+        }
+    }
+
     // MARK: Show / hide
 
     private func currentSize() -> NSSize {
@@ -164,7 +193,7 @@ final class StatusBarController: NSObject {
                                          style: store.layoutStyle,
                                          density: store.density,
                                          notesVisible: store.notesVisible,
-                                         mirrorRows: store.mirrorItems.count)
+                                         mirrorRows: store.pinnedMirror.count)
         return NSSize(width: PanelMetrics.width, height: height)
     }
 
@@ -192,6 +221,7 @@ final class StatusBarController: NSObject {
         isShown = true
         installDismissMonitors()
         updateHoverTimer()
+        applySpacer(revealed: true)
         if store.mirrorEnabled { store.scanMenuBar() }
     }
 
@@ -201,6 +231,7 @@ final class StatusBarController: NSObject {
         isShown = false
         removeDismissMonitors()
         updateHoverTimer()
+        applySpacer()
     }
 
     private func resizeIfShown() {

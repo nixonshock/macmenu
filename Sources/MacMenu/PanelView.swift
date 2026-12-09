@@ -198,16 +198,12 @@ struct MirrorSection: View {
         VStack(alignment: .leading, spacing: 0) {
             if !store.axTrusted {
                 permissionRow
-            } else if store.mirrorItems.isEmpty {
-                Text("Nothing readable in the menu bar yet")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.white.opacity(0.4))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 4)
+            } else if store.pinnedMirror.isEmpty {
+                pickRow
             } else {
-                ForEach(store.mirrorItems) { item in
+                ForEach(store.pinnedMirror) { item in
                     MirrorRow(item: item) { onPress(item) }
-                    if item.id != store.mirrorItems.last?.id {
+                    if item.id != store.pinnedMirror.last?.id {
                         Rectangle()
                             .fill(Color.white.opacity(0.05))
                             .frame(height: 1)
@@ -216,6 +212,25 @@ struct MirrorSection: View {
                 }
             }
         }
+    }
+
+    private var pickRow: some View {
+        Button(action: onSettings) {
+            HStack(spacing: 6) {
+                Image(systemName: "checklist")
+                    .font(.system(size: 10, weight: .semibold))
+                Text(store.mirrorItems.isEmpty ? "Scanning menu bar…" : "Pick items to show here")
+                    .font(.system(size: 11, weight: .medium))
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 8, weight: .bold))
+            }
+            .foregroundStyle(.white.opacity(0.6))
+            .padding(.horizontal, 6)
+            .frame(height: PanelMetrics.mirrorRowHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private var permissionRow: some View {

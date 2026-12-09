@@ -26,7 +26,7 @@ struct SettingsView: View {
                 header
                 group("Look") { look }
                 group("Behaviour") { behaviour }
-                group("Menu bar mirror") { mirrorSection }
+                group("Menu bar") { mirrorSection }
                 group("Notes") { notesEditor }
                 group("Vault items") { itemEditor }
             }
@@ -123,6 +123,10 @@ struct SettingsView: View {
 
     private var mirrorSection: some View {
         VStack(alignment: .leading, spacing: 0) {
+            toggleRow("MacMenu is the last icon",
+                      subtitle: "Hides the icons beside it, so the bar ends with the double chevron. The icons come back while the vault is open. macOS 27 caps how far this can push.",
+                      isOn: Binding(get: { store.hideRest }, set: { store.hideRest = $0 }))
+            divider
             toggleRow("Mirror other apps' menu bar items",
                       subtitle: "Lists their status titles inside the vault. Needs Accessibility permission.",
                       isOn: Binding(get: { store.mirrorEnabled }, set: { on in
@@ -158,8 +162,92 @@ struct SettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(12)
+            divider
+            mirrorCuration
         }
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.05)))
+    }
+
+    private func pinnedRow(_ key: String) -> some View {
+        let item = store.mirrorItems.first { $0.key == key }
+        let position = (store.mirrorPins.firstIndex(of: key) ?? 0) + 1
+        return HStack(spacing: 8) {
+            Text("\(position).")
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(Color.secondary)
+                .frame(width: 18, alignment: .trailing)
+            Text(item?.label ?? key)
+                .font(.system(size: 11))
+                .lineLimit(1)
+            Text(item?.value ?? "")
+                .font(.system(size: 10.5, design: .monospaced))
+                .foregroundStyle(Color.secondary)
+            Spacer(minLength: 0)
+            Button { store.movePin(key, by: -1) } label: { Image(systemName: "arrow.up") }
+                .buttonStyle(.borderless)
+            Button { store.movePin(key, by: 1) } label: { Image(systemName: "arrow.down") }
+                .buttonStyle(.borderless)
+            Button { store.togglePin(key) } label: { Image(systemName: "minus.circle") }
+                .buttonStyle(.borderless)
+                .foregroundStyle(Color.red)
+        }
+    }
+
+    private var mirrorCuration: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if store.mirrorItems.isEmpty {
+                Text("Press Scan now to discover what your apps put in the menu bar.")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(Color.secondary)
+            } else {
+                Text("IN THE VAULT — IN THIS ORDER")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(Color.secondary)
+                    .tracking(0.5)
+                if store.mirrorPins.isEmpty {
+                    Text("Nothing picked yet — tick items below.")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Color.secondary)
+                } else {
+                    VStack(spacing: 4) {
+                        ForEach(store.mirrorPins, id: \.self) { key in
+                            pinnedRow(key)
+                        }
+                    }
+                }
+
+                Divider().opacity(0.4)
+
+                Text("AVAILABLE")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(Color.secondary)
+                    .tracking(0.5)
+                VStack(spacing: 4) {
+                    ForEach(store.mirrorItems.filter { !store.mirrorPins.contains($0.key) }) { item in
+                        HStack(spacing: 8) {
+                            Button { store.togglePin(item.key) } label: { Image(systemName: "plus.circle") }
+                                .buttonStyle(.borderless)
+                            Text(item.label)
+                                .font(.system(size: 11))
+                                .lineLimit(1)
+                            Text(item.value)
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .foregroundStyle(Color.secondary)
+                            Spacer(minLength: 0)
+                            Text(item.appName)
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(Color.secondary)
+                        }
+                    }
+                    if store.mirrorItems.allSatisfy({ store.mirrorPins.contains($0.key) }) {
+                        Text("Everything discovered is already in the vault.")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(Color.secondary)
+                    }
+                }
+            }
+        }
+        .padding(12)
     }
 
     // MARK: Notes

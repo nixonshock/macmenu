@@ -4,6 +4,7 @@ import ApplicationServices
 /// One mirrored menu-bar entry belonging to another app.
 struct MirrorItem: Identifiable {
     let id: String
+    let key: String
     let appName: String
     let bundleID: String
     let label: String
@@ -66,7 +67,8 @@ enum AXMirror {
 
                 let parts = split(trimmed)
                 items.append(MirrorItem(
-                    id: "\(key)|\(items.count)",
+                    id: key,
+                    key: key,
                     appName: appName,
                     bundleID: app.bundleIdentifier ?? "",
                     label: parts.label,
