@@ -190,6 +190,7 @@ final class VaultStore: ObservableObject {
 
     private let defaults = UserDefaults.standard
     private var loaded = false
+    private var fileExisted = true
     private var saveWork: DispatchWorkItem?
 
     init() {
@@ -208,6 +209,10 @@ final class VaultStore: ObservableObject {
         layoutStyle = LayoutStyle(rawValue: defaults.string(forKey: Keys.layoutStyle) ?? "") ?? .tiles
         density = Density(rawValue: defaults.string(forKey: Keys.density) ?? "") ?? .normal
         load()
+        // First run: open with a usable note area instead of an empty section with no way in.
+        if notes.isEmpty && !fileExisted {
+            addNote(title: "Scratch")
+        }
         loadArtwork()
     }
 
@@ -221,7 +226,11 @@ final class VaultStore: ObservableObject {
 
     func load() {
         defer { loaded = true }
-        guard let data = try? Data(contentsOf: fileURL) else { return }
+        guard let data = try? Data(contentsOf: fileURL) else {
+            fileExisted = false
+            return
+        }
+        fileExisted = true
         guard let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data) else {
             NSLog("MacMenu: vault.json could not be decoded; keeping an empty vault")
             return
@@ -311,8 +320,10 @@ final class VaultStore: ObservableObject {
 
     var activeNoteBody: String { activeNote?.body ?? "" }
 
-    /// Keeps the panel honest about height: notes area only counts when it is shown.
-    var notesVisible: Bool { showNotes && !notes.isEmpty }
+    /// Keeps the panel honest about height: the notes area counts whenever it is shown,
+    /// even before the first note exists — an empty section is what made the editor
+    /// impossible to find.
+    var notesVisible: Bool { showNotes }
 
     // MARK: Link artwork
 

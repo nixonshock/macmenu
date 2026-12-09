@@ -233,22 +233,32 @@ struct NotesSection: View {
                 .help("New note")
             }
 
-            TextEditor(text: Binding(get: { store.activeNoteBody },
-                                    set: { store.updateActiveNote($0) }))
-                .font(.system(size: 11.5))
-                .lineSpacing(2)
-                .scrollContentBackground(.hidden)
-                .padding(.horizontal, 5)
-                .padding(.vertical, 4)
-                .frame(height: 116)
-                .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.white.opacity(0.06))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.06), lineWidth: 1)
-                )
+            ZStack(alignment: .topLeading) {
+                TextEditor(text: Binding(get: { store.activeNoteBody },
+                                        set: { store.updateActiveNote($0) }))
+                    .font(.system(size: 11.5))
+                    .lineSpacing(2)
+                    .scrollContentBackground(.hidden)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 4)
+                if store.activeNoteBody.isEmpty {
+                    Text("Type a quick note…")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.white.opacity(0.3))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 10)
+                        .allowsHitTesting(false)
+                }
+            }
+            .frame(height: 116)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.white.opacity(0.06))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.06), lineWidth: 1)
+            )
         }
     }
 }
