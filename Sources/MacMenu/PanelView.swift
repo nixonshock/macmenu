@@ -11,33 +11,20 @@ struct PanelView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            separator
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: PanelMetrics.sectionGap) {
-                    if store.notesVisible {
-                        NotesSection(store: store)
-                    }
-                    if store.mirrorVisible {
-                        MirrorSection(store: store,
-                                      onSettings: onSettings,
-                                      onPress: { item in
-                                          if AXMirror.press(item.element) { onClose() }
-                                      })
-                    }
-                    if !store.appItems.isEmpty {
-                        appsSection
-                    }
-                    if !store.commandItems.isEmpty {
-                        commandList
-                    }
-                    if store.items.isEmpty && !store.notesVisible {
-                        emptyStateView
-                    }
+            HStack(alignment: .top, spacing: 0) {
+                if store.notesVisible {
+                    NotesSection(store: store)
+                        .frame(width: PanelMetrics.notesPaneWidth, alignment: .topLeading)
+                        .padding(.trailing, PanelMetrics.paneGap)
+                    Rectangle()
+                        .fill(Color.white.opacity(0.07))
+                        .frame(width: 1)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                itemsPane
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             separator
             footer
         }
@@ -45,6 +32,32 @@ struct PanelView: View {
         .background(panelBackground)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .preferredColorScheme(.dark)
+    }
+
+    /// Right pane: mirrored menu-bar rows, then the vault's apps and commands.
+    private var itemsPane: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: PanelMetrics.sectionGap) {
+                if store.mirrorVisible {
+                    MirrorSection(store: store,
+                                  onSettings: onSettings,
+                                  onPress: { item in
+                                      if AXMirror.press(item.element) { onClose() }
+                                  })
+                }
+                if !store.appItems.isEmpty {
+                    appsSection
+                }
+                if !store.commandItems.isEmpty {
+                    commandList
+                }
+                if store.items.isEmpty && !store.notesVisible {
+                    emptyStateView
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.leading, store.notesVisible ? PanelMetrics.paneGap : 0)
     }
 
     private var separator: some View {
@@ -380,7 +393,7 @@ struct NotesSection: View {
                         .allowsHitTesting(false)
                 }
             }
-            .frame(height: 116)
+            .frame(maxHeight: .infinity)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(Color.white.opacity(0.06))
@@ -390,6 +403,7 @@ struct NotesSection: View {
                     .strokeBorder(Color.white.opacity(0.06), lineWidth: 1)
             )
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
