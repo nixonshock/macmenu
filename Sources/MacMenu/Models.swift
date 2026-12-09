@@ -362,6 +362,13 @@ final class VaultStore: ObservableObject {
 
     var mirrorVisible: Bool { mirrorEnabled }
 
+    /// Re-reads the Accessibility grant. macOS applies a TCC change to a *new* process
+    /// reliably, so this is polled while settings are open and can be forced by hand.
+    func refreshTrust() {
+        let trusted = AXMirror.isTrusted
+        if trusted != axTrusted { axTrusted = trusted }
+    }
+
     /// Only the items the user picked, in their chosen order.
     var pinnedMirror: [MirrorItem] {
         let byKey = Dictionary(mirrorItems.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })

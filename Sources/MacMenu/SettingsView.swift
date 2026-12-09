@@ -35,7 +35,17 @@ struct SettingsView: View {
         }
         .frame(minWidth: 560, minHeight: 480)
         .background(Color(nsColor: NSColor.windowBackgroundColor))
-        .onAppear { launchAtLogin = LoginItem.isEnabled }
+        .onAppear {
+            launchAtLogin = LoginItem.isEnabled
+            store.refreshTrust()
+        }
+        // A permission granted in System Settings must show up here without a restart.
+        .onReceive(Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()) { _ in
+            store.refreshTrust()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            store.refreshTrust()
+        }
     }
 
     private var header: some View {
@@ -147,6 +157,8 @@ struct SettingsView: View {
                 }
                 HStack(spacing: 10) {
                     Button("Open Accessibility…") { AXMirror.openAccessibilitySettings() }
+                    Button("Recheck") { store.refreshTrust() }
+                    Button("Relaunch MacMenu") { AppControl.relaunch() }
                     Button("Scan now") { store.scanMenuBar() }
                     Button("Export dump") {
                         if let url = store.exportMenuBarDump() {
@@ -156,6 +168,17 @@ struct SettingsView: View {
                     Spacer()
                 }
                 .font(.system(size: 11))
+                Text("Running from \(AppControl.bundlePath)")
+                    .font(.system(size: 9.5, design: .monospaced))
+                    .foregroundStyle(Color.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                if !store.axTrusted {
+                    Text("Granted but still not seen? Each build is a new ad-hoc signature, so macOS keeps the old entry: in System Settings select MacMenu, click − to remove it, then add the app from Applications again — or press Relaunch MacMenu.")
+                        .font(.system(size: 10))
+                        .foregroundStyle(Color.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Text("The dump records every menu bar item macOS exposes, including ones MacMenu cannot read — send it over if the list comes up short.")
                     .font(.system(size: 10))
                     .foregroundStyle(Color.secondary)

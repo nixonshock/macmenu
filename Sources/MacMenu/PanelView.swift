@@ -246,6 +246,10 @@ struct MirrorSection: View {
                 .buttonStyle(.plain)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(Color.accentColor)
+            Text("Already granted? Press Relaunch in Settings — macOS ties the permission to each build.")
+                .font(.system(size: 9.5))
+                .foregroundStyle(.white.opacity(0.4))
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 2)
