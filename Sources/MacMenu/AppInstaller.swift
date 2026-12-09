@@ -46,7 +46,7 @@ enum AppInstaller {
             if manager.fileExists(atPath: target) {
                 try manager.removeItem(atPath: target)
             }
-            try manager.copyItem(at: Bundle.main.bundleURL, toPath: target)
+            try manager.copyItem(at: Bundle.main.bundleURL, to: URL(fileURLWithPath: target))
         } catch {
             return "\(error.localizedDescription)\n\nCopy it manually: drag MacMenu.app into Applications."
         }
