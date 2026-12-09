@@ -510,6 +510,14 @@ private struct VaultRow: View {
             .buttonStyle(.borderless)
             .help("Move down")
 
+            if item.kind == .url {
+                Button { store.refreshMetadata(for: item.id) } label: {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                }
+                .buttonStyle(.borderless)
+                .help("Fetch the real title and icon again")
+            }
+
             Button { Runner.run(item) } label: {
                 Image(systemName: "play.fill")
             }
@@ -529,6 +537,12 @@ private struct VaultRow: View {
                 .fill(Color.primary.opacity(hovering ? 0.09 : 0.05))
         )
         .onHover { hovering = $0 }
+        .onChange(of: item.target) { newValue in
+            // Pull the page's own name once a full URL has been typed.
+            if item.kind == .url, newValue.hasPrefix("http"), newValue.contains("."), newValue.count > 12 {
+                store.fetchTitle(for: item)
+            }
+        }
     }
 
     @ViewBuilder

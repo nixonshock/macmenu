@@ -167,6 +167,7 @@ final class VaultStore: ObservableObject {
     }
     @Published var mirrorItems: [MirrorItem] = []
     @Published var axTrusted: Bool = AXMirror.isTrusted
+    private var fetchingTitles = Set<UUID>()
 
     /// Which mirrored items to show in the vault, in the order the user arranged.
     @Published var mirrorPins: [String] = [] { didSet { scheduleSave() } }
@@ -297,7 +298,50 @@ final class VaultStore: ObservableObject {
 
     func add(_ item: VaultItem) {
         items.append(item)
-        if item.kind == .url { fetchArtwork(for: item) }
+        if item.kind == .url {
+            fetchArtwork(for: item)
+            fetchTitle(for: item)
+        }
+    }
+
+    /// A tile called "New link" or a bare URL means nobody named it yet.
+    func isPlaceholderTitle(_ title: String, target: String) -> Bool {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty
+            || trimmed == "New link"
+            || trimmed == target
+            || trimmed.hasPrefix("http://")
+            || trimmed.hasPrefix("https://")
+    }
+
+    func applyTitle(_ title: String, to id: UUID) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        let clipped = String(title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(90))
+        guard !clipped.isEmpty, items[index].title != clipped else { return }
+        items[index].title = clipped
+    }
+
+    /// Fills in the real name of a link unless one was typed by hand.
+    func fetchTitle(for item: VaultItem, force: Bool = false) {
+        guard item.kind == .url else { return }
+        guard force || isPlaceholderTitle(item.title, target: item.target) else { return }
+        guard !fetchingTitles.contains(item.id) else { return }
+        fetchingTitles.insert(item.id)
+        let target = item.target
+        let id = item.id
+        Task { @MainActor in
+            defer { self.fetchingTitles.remove(id) }
+            guard let title = await LinkMetadataLoader.title(for: target) else { return }
+            self.applyTitle(title, to: id)
+        }
+    }
+
+    /// Toolbar action: re-read the page's name and artwork.
+    func refreshMetadata(for id: UUID) {
+        guard let item = items.first(where: { $0.id == id }), item.kind == .url else { return }
+        artwork[id] = nil
+        fetchArtwork(for: item)
+        fetchTitle(for: item, force: true)
     }
 
     func remove(id: UUID) {
@@ -420,6 +464,7 @@ final class VaultStore: ObservableObject {
             } else {
                 fetchArtwork(for: item)
             }
+            fetchTitle(for: item)
         }
     }
 
