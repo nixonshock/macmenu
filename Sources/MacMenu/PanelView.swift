@@ -88,10 +88,8 @@ struct PanelView: View {
                        help: store.layoutStyle == .tiles ? "Switch to list" : "Switch to tiles") {
                 store.layoutStyle = store.layoutStyle == .tiles ? .list : .tiles
             }
-            iconButton("plus", help: "Add items") { onSettings() }
             iconButton("gearshape", help: "Settings") { onSettings() }
-            iconButton("xmark", help: "Close (esc)") { onClose() }
-            iconButton("power", help: "Turn off MacMenu (quit)") { NSApp.terminate(nil) }
+            iconButton("power", help: "Quit MacMenu") { NSApp.terminate(nil) }
         }
         .padding(.horizontal, 14)
         .frame(height: PanelMetrics.headerHeight)
