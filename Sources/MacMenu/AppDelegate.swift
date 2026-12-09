@@ -11,6 +11,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         statusBar = StatusBarController(store: store) { [weak self] in
             self?.showSettings(nil)
         }
+        // Running from a disk image is what breaks the Accessibility grant — offer to
+        // install into /Applications before anything else.
+        AppInstaller.promptIfNeeded()
     }
 
     func applicationWillTerminate(_ notification: Notification) {

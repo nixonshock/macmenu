@@ -19,6 +19,7 @@ struct SettingsView: View {
     @ObservedObject var store: VaultStore
     @State private var launchAtLogin = LoginItem.isEnabled
     @State private var loginError: String?
+    @State private var repairLog: [String] = []
 
     var body: some View {
         ScrollView {
@@ -156,6 +157,11 @@ struct SettingsView: View {
                     Spacer()
                 }
                 HStack(spacing: 10) {
+                    Button("Fix Permission") {
+                        repairLog = PermissionRepair.fix()
+                        store.refreshTrust()
+                    }
+                    .keyboardShortcut(.defaultAction)
                     Button("Request Permission") { AXMirror.requestPermission() }
                     Button("Open Accessibility…") { AXMirror.openAccessibilitySettings() }
                     Button("Recheck") { store.refreshTrust() }
@@ -169,6 +175,18 @@ struct SettingsView: View {
                     Spacer()
                 }
                 .font(.system(size: 11))
+                if !repairLog.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(repairLog, id: \.self) { line in
+                            Text(line)
+                                .font(.system(size: 9.5, design: .monospaced))
+                                .foregroundStyle(Color.secondary)
+                        }
+                    }
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.05)))
+                }
                 Text("Running from \(AppControl.bundlePath)")
                     .font(.system(size: 9.5, design: .monospaced))
                     .foregroundStyle(Color.secondary)
