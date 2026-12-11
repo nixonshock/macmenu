@@ -283,6 +283,12 @@ struct SettingsView: View {
                 .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if !store.unreachableItems.isEmpty {
+                Text("\(store.unreachableItems.count) icon(s) sit to the right of ⌄⌄. The bar only grows leftwards, so those can never be pushed — hold ⌘ and drag the chevron past them, then raise the slider.")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(Color.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Button("Adopt everything that is off the bar") {
                 store.adoptOffscreenItems()
             }

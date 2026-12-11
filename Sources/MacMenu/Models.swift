@@ -234,6 +234,16 @@ final class VaultStore: ObservableObject {
     /// Items the bar is clipping away right now — the ones the vault is standing in for.
     var offscreenItems: [MirrorItem] { mirrorItems.filter(\.offscreen) }
 
+    /// Where our chevron sits on screen; set by the status-bar controller.
+    @Published var chevronX: CGFloat = 0
+
+    /// Icons that sit to the right of the chevron. Nothing can push those — the bar only
+    /// grows leftwards — so they are reported instead of silently ignored.
+    var unreachableItems: [MirrorItem] {
+        guard chevronX > 0 else { return [] }
+        return mirrorItems.filter { $0.screenX > chevronX + 2 }
+    }
+
     var pinnedOffscreenCount: Int { pinnedMirror.filter(\.offscreen).count }
 
     /// Adopt everything the bar has already swallowed, so the vault matches the gap.

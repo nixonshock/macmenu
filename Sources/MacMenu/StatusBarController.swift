@@ -53,6 +53,11 @@ final class StatusBarController: NSObject {
         spacerItem.button?.isEnabled = false
         spacerItem.length = 0
         configureButton()
+        // The item's window exists a moment after creation; read the position then so the
+        // "icons to the right of the chevron" hint is accurate before the panel is opened.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            self?.syncChevronPosition()
+        }
         buildHost()
         observe()
     }
@@ -180,9 +185,25 @@ final class StatusBarController: NSObject {
     /// While the vault is open the icons come back, so the panel does not hide what the
     /// user just revealed.
     private func applySpacer(revealed: Bool = false) {
-        let target: CGFloat = revealed ? 0 : spacerTargetLength()
-        if abs(spacerItem.length - target) > 0.5 {
-            spacerItem.length = target
+        // Growing a *separate* item only moves what sits on its left — and an item created
+        // at launch has almost nothing on its left, which is why nothing moved. Growing our
+        // own item is the lever that really displaces neighbours; keeping the glyph on the
+        // right edge keeps the chevron clickable at the end of the block it swallowed.
+        let target: CGFloat = revealed ? NSStatusItem.variableLength : spacerTargetLength()
+        if abs(statusItem.length - target) > 0.5 {
+            statusItem.length = target
+        }
+        statusItem.button?.imagePosition = (store.hideRest && !revealed) ? .imageRight : .imageOnly
+        spacerItem.length = 0
+    }
+
+    /// Where our chevron sits, so the panel can tell which icons are out of reach on its
+    /// right — those can never be pushed, only the ones on its left.
+    private func syncChevronPosition() {
+        guard let button = statusItem.button, let window = button.window else { return }
+        let rect = window.convertToScreen(button.convert(button.bounds, to: nil))
+        if abs(store.chevronX - rect.midX) > 1 {
+            store.chevronX = rect.midX
         }
     }
 
@@ -225,6 +246,7 @@ final class StatusBarController: NSObject {
         installDismissMonitors()
         updateHoverTimer()
         applySpacer(revealed: true)
+        syncChevronPosition()
         if store.mirrorEnabled { store.scanMenuBar() }
     }
 
@@ -235,6 +257,7 @@ final class StatusBarController: NSObject {
         removeDismissMonitors()
         updateHoverTimer()
         applySpacer()
+        syncChevronPosition()
     }
 
     private func resizeIfShown() {
