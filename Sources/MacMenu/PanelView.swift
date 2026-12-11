@@ -11,53 +11,83 @@ struct PanelView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            HStack(alignment: .top, spacing: 0) {
-                if store.notesVisible {
-                    NotesSection(store: store)
-                        .frame(width: PanelMetrics.notesPaneWidth, alignment: .topLeading)
-                        .padding(.trailing, PanelMetrics.paneGap)
-                    Rectangle()
-                        .fill(Color.white.opacity(0.07))
-                        .frame(width: 1)
-                }
-                itemsPane
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            panes
             separator
             footer
         }
-        .frame(width: PanelMetrics.width)
+        .frame(width: PanelMetrics.width(columnCount: max(1, columnGroups.count)))
         .background(panelBackground)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .preferredColorScheme(.dark)
     }
 
-    /// Right pane: mirrored menu-bar rows, then the vault's apps and commands.
-    private var itemsPane: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: PanelMetrics.sectionGap) {
-                if store.mirrorVisible {
-                    MirrorSection(store: store,
-                                  onSettings: onSettings,
-                                  onPress: { item in
-                                      if AXMirror.press(item.element) { onClose() }
-                                  })
+    private var columnGroups: [[VaultStore.Pane]] {
+        PanelMetrics.columns(panes: store.enabledPanes, requested: store.columns)
+    }
+
+    /// Whatever panes are switched on, laid out over 1–3 columns.
+    private var panes: some View {
+        HStack(alignment: .top, spacing: 0) {
+            ForEach(Array(columnGroups.enumerated()), id: \.offset) { index, group in
+                if index > 0 {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.07))
+                        .frame(width: 1)
+                        .frame(maxHeight: .infinity)
                 }
-                if !store.appItems.isEmpty {
-                    appsSection
+                VStack(alignment: .leading, spacing: PanelMetrics.sectionGap) {
+                    ForEach(group) { pane in
+                        paneBody(pane)
+                    }
                 }
-                if !store.commandItems.isEmpty {
-                    commandList
-                }
-                if store.items.isEmpty && !store.notesVisible {
-                    emptyStateView
-                }
+                .padding(.horizontal, PanelMetrics.columnPadding)
+                .frame(width: PanelMetrics.columnWidth + PanelMetrics.columnPadding * 2,
+                       alignment: .topLeading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            if columnGroups.isEmpty {
+                emptyStateView.padding(14)
+            }
+            Spacer(minLength: 0)
         }
-        .padding(.leading, store.notesVisible ? PanelMetrics.paneGap : 0)
+        .padding(.horizontal, 2)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    @ViewBuilder
+    private func paneBody(_ pane: VaultStore.Pane) -> some View {
+        switch pane {
+        case .notes:
+            NotesSection(store: store)
+                .frame(maxHeight: .infinity, alignment: .topLeading)
+
+        case .mirror:
+            ScrollView(.vertical, showsIndicators: false) {
+                MirrorSection(store: store,
+                              onSettings: onSettings,
+                              onPress: { item in
+                                  if AXMirror.press(item.element) { onClose() }
+                              })
+            }
+            .frame(maxHeight: .infinity, alignment: .topLeading)
+
+        case .shortcuts:
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: PanelMetrics.sectionGap) {
+                    if !store.appItems.isEmpty {
+                        appsSection
+                    }
+                    if !store.commandItems.isEmpty {
+                        commandList
+                    }
+                    if store.items.isEmpty {
+                        emptyStateView
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: .infinity, alignment: .topLeading)
+        }
     }
 
     private var separator: some View {
@@ -118,7 +148,7 @@ struct PanelView: View {
     private var appGrid: some View {
         LazyVGrid(
             columns: Array(repeating: GridItem(.flexible(), spacing: PanelMetrics.rowGap),
-                           count: PanelMetrics.columns(style: .tiles, density: store.density)),
+                           count: PanelMetrics.tileColumns(density: store.density)),
             spacing: PanelMetrics.rowGap
         ) {
             ForEach(store.appItems) { item in

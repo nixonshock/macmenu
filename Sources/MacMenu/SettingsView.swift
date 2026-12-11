@@ -80,8 +80,15 @@ struct SettingsView: View {
             toggleRow("Show app names", subtitle: "Labels under the tiles.",
                       isOn: Binding(get: { store.showLabels }, set: { store.showLabels = $0 }))
             divider
-            toggleRow("Show notes", subtitle: "The quick-note editor at the top of the panel.",
+            pickerRow("Columns", subtitle: "How many panes sit side by side. Extra panes stack in the last column.",
+                      selection: Binding(get: { store.columns }, set: { store.columns = $0 }),
+                      options: [(1, "1"), (2, "2"), (3, "3")])
+            divider
+            toggleRow("Notes pane", subtitle: "The quick-note editor.",
                       isOn: Binding(get: { store.showNotes }, set: { store.showNotes = $0 }))
+            divider
+            toggleRow("Shortcuts pane", subtitle: "Your apps, links and shell commands.",
+                      isOn: Binding(get: { store.showShortcuts }, set: { store.showShortcuts = $0 }))
         }
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.05)))
     }

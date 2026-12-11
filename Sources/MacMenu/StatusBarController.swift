@@ -48,7 +48,7 @@ final class StatusBarController: NSObject {
         // Created after the main item so it sits to its LEFT: inflating it pushes the
         // neighbouring icons off-screen, leaving MacMenu as the last icon.
         self.spacerItem = NSStatusBar.system.statusItem(withLength: 0)
-        self.panel = VaultPanel(size: NSSize(width: PanelMetrics.width, height: 240))
+        self.panel = VaultPanel(size: NSSize(width: PanelMetrics.width(columnCount: 2), height: 240))
         super.init()
         spacerItem.button?.isEnabled = false
         spacerItem.length = 0
@@ -187,14 +187,15 @@ final class StatusBarController: NSObject {
     // MARK: Show / hide
 
     private func currentSize() -> NSSize {
-        let height = PanelMetrics.height(apps: store.appItems.count,
+        let groups = PanelMetrics.columns(panes: store.enabledPanes, requested: store.columns)
+        let height = PanelMetrics.height(columns: groups,
+                                         apps: store.appItems.count,
                                          commands: store.commandItems.count,
                                          showLabels: store.showLabels,
                                          style: store.layoutStyle,
                                          density: store.density,
-                                         notesVisible: store.notesVisible,
                                          mirrorRows: store.pinnedMirror.count)
-        return NSSize(width: PanelMetrics.width, height: height)
+        return NSSize(width: PanelMetrics.width(columnCount: max(1, groups.count)), height: height)
     }
 
     func show() {

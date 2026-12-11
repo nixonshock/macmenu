@@ -1,21 +1,42 @@
 import AppKit
 
 /// Panel geometry. Height is computed, not measured, so the panel never opens at a
-/// stale size: every section contributes its own height under the current layout and
-/// density, and anything past `maxHeight` scrolls instead of clipping.
+/// stale size: every column reports its own height under the current layout and density,
+/// and anything past `maxHeight` scrolls instead of clipping.
 enum PanelMetrics {
-    static let width: CGFloat = 620
+    static let columnWidth: CGFloat = 280
+    static let columnPadding: CGFloat = 12
     static let maxHeight: CGFloat = 620
     static let headerHeight: CGFloat = 42
     static let footerHeight: CGFloat = 28
     static let contentPadding: CGFloat = 24
     static let sectionGap: CGFloat = 14
     static let rowGap: CGFloat = 8
-    static let notesPaneWidth: CGFloat = 232
     static let paneGap: CGFloat = 12
     static let notesHeight: CGFloat = 150
     static let commandRowHeight: CGFloat = 34
     static let mirrorRowHeight: CGFloat = 26
+
+    /// Splits the enabled panes over the requested number of columns. Extra panes stack in
+    /// the last columns rather than starting a fourth one.
+    static func columns(panes: [VaultStore.Pane], requested: Int) -> [[VaultStore.Pane]] {
+        guard !panes.isEmpty else { return [] }
+        let count = max(1, min(requested, panes.count))
+        var groups = Array(repeating: [VaultStore.Pane](), count: count)
+        for (index, pane) in panes.enumerated() {
+            groups[index % count].append(pane)
+        }
+        return groups
+    }
+
+    /// Total panel width for a column count: the columns, one hairline between them, and
+    /// each column's own horizontal padding.
+    static func width(columnCount: Int) -> CGFloat {
+        let count = CGFloat(max(1, columnCount))
+        let columns = count * (columnWidth + columnPadding * 2)
+        let rules = max(0, count - 1)
+        return 4 + columns + rules
+    }
 
     static func tileHeight(density: Density, labels: Bool) -> CGFloat {
         let base: CGFloat = density == .compact ? 44 : 66
@@ -26,9 +47,8 @@ enum PanelMetrics {
         density == .compact ? 20 : 28
     }
 
-    static func columns(style: LayoutStyle, density: Density) -> Int {
-        guard style == .tiles else { return 1 }
-        return density == .compact ? 5 : 4
+    static func tileColumns(density: Density) -> Int {
+        density == .compact ? 4 : 3
     }
 
     static func listRowHeight(density: Density) -> CGFloat {
@@ -39,39 +59,51 @@ enum PanelMetrics {
         density == .compact ? 16 : 22
     }
 
-    static func height(apps: Int, commands: Int, showLabels: Bool, style: LayoutStyle,
-                       density: Density, notesVisible: Bool, mirrorRows: Int = 0) -> CGFloat {
-        var items: [CGFloat] = []
-        if mirrorRows > 0 { items.append(CGFloat(mirrorRows) * mirrorRowHeight) }
+    /// How tall one pane wants to be.
+    static func paneHeight(_ pane: VaultStore.Pane, apps: Int, commands: Int, showLabels: Bool,
+                           style: LayoutStyle, density: Density, mirrorRows: Int) -> CGFloat {
+        switch pane {
+        case .notes:
+            return notesHeight
 
-        if apps > 0 {
-            if style == .tiles {
-                let cols = columns(style: style, density: density)
-                let rows = Int(ceil(Double(apps) / Double(cols)))
-                let tiles = CGFloat(rows) * tileHeight(density: density, labels: showLabels)
-                    + CGFloat(max(0, rows - 1)) * rowGap
-                items.append(tiles)
-            } else {
-                items.append(CGFloat(apps) * listRowHeight(density: density))
+        case .mirror:
+            return CGFloat(max(1, mirrorRows)) * mirrorRowHeight
+
+        case .shortcuts:
+            var pieces: [CGFloat] = []
+            if apps > 0 {
+                if style == .tiles {
+                    let columns = tileColumns(density: density)
+                    let rows = Int(ceil(Double(apps) / Double(columns)))
+                    pieces.append(CGFloat(rows) * tileHeight(density: density, labels: showLabels)
+                                  + CGFloat(max(0, rows - 1)) * rowGap)
+                } else {
+                    pieces.append(CGFloat(apps) * listRowHeight(density: density))
+                }
             }
+            if commands > 0 {
+                pieces.append(CGFloat(commands) * commandRowHeight)
+            }
+            guard !pieces.isEmpty else { return 48 }
+            return pieces.reduce(0, +) + CGFloat(max(0, pieces.count - 1)) * sectionGap
         }
+    }
 
-        if commands > 0 {
-            items.append(CGFloat(commands) * commandRowHeight)
-        }
-
-        let itemsHeight = items.isEmpty
-            ? 0
-            : items.reduce(0, +) + CGFloat(max(0, items.count - 1)) * sectionGap
-
-        // Notes sit in their own left pane, so the panel is as tall as the taller pane,
-        // not the sum of both.
-        let notes = notesVisible ? notesHeight : 0
-        let content = max(itemsHeight, notes)
-
-        guard content > 0 else {
+    /// The panel is as tall as the tallest column, not the sum of everything.
+    static func height(columns: [[VaultStore.Pane]], apps: Int, commands: Int, showLabels: Bool,
+                       style: LayoutStyle, density: Density, mirrorRows: Int) -> CGFloat {
+        guard !columns.isEmpty else {
             return headerHeight + footerHeight + 108
         }
-        return min(maxHeight, headerHeight + footerHeight + contentPadding + content)
+        var tallest: CGFloat = 0
+        for group in columns {
+            let heights = group.map {
+                paneHeight($0, apps: apps, commands: commands, showLabels: showLabels,
+                           style: style, density: density, mirrorRows: mirrorRows)
+            }
+            let total = heights.reduce(0, +) + CGFloat(max(0, heights.count - 1)) * sectionGap
+            tallest = max(tallest, total)
+        }
+        return min(maxHeight, headerHeight + footerHeight + contentPadding + tallest)
     }
 }

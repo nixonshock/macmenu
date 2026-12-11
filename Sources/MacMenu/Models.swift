@@ -150,6 +150,48 @@ final class VaultStore: ObservableObject {
             objectWillChange.send()
         }
     }
+
+    /// The three things the panel can show. Each one can be switched off, and the panel
+    /// arranges whatever is left into one, two or three columns.
+    enum Pane: String, CaseIterable, Identifiable {
+        case notes
+        case mirror
+        case shortcuts
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .notes: return "Notes"
+            case .mirror: return "Menu bar items"
+            case .shortcuts: return "Shortcuts"
+            }
+        }
+    }
+
+    /// None of these is a hard limit — 0 columns is not a thing, so 1 is the floor.
+    @Published var columns: Int = 2 {
+        didSet {
+            defaults.set(columns, forKey: Keys.columns)
+            objectWillChange.send()
+        }
+    }
+
+    @Published var showShortcuts: Bool = true {
+        didSet {
+            defaults.set(showShortcuts, forKey: Keys.showShortcuts)
+            objectWillChange.send()
+        }
+    }
+
+    /// Panes switched on, in the order they appear in the panel.
+    var enabledPanes: [Pane] {
+        var panes: [Pane] = []
+        if showNotes { panes.append(.notes) }
+        if mirrorEnabled { panes.append(.mirror) }
+        if showShortcuts { panes.append(.shortcuts) }
+        return panes
+    }
     @Published var density: Density = .normal {
         didSet {
             defaults.set(density.rawValue, forKey: Keys.density)
@@ -189,6 +231,8 @@ final class VaultStore: ObservableObject {
         static let density = "density"
         static let mirrorEnabled = "mirrorEnabled"
         static let hideRest = "hideRest"
+        static let columns = "columns"
+        static let showShortcuts = "showShortcuts"
     }
 
     private struct Snapshot: Codable {
@@ -230,7 +274,9 @@ final class VaultStore: ObservableObject {
             Keys.layoutStyle: LayoutStyle.tiles.rawValue,
             Keys.density: Density.normal.rawValue,
             Keys.mirrorEnabled: false,
-            Keys.hideRest: false
+            Keys.hideRest: false,
+            Keys.columns: 2,
+            Keys.showShortcuts: true
         ])
         openOnHover = defaults.bool(forKey: Keys.openOnHover)
         closeAfterLaunch = defaults.bool(forKey: Keys.closeAfterLaunch)
@@ -240,6 +286,8 @@ final class VaultStore: ObservableObject {
         density = Density(rawValue: defaults.string(forKey: Keys.density) ?? "") ?? .normal
         mirrorEnabled = defaults.bool(forKey: Keys.mirrorEnabled)
         hideRest = defaults.bool(forKey: Keys.hideRest)
+        columns = max(1, min(3, defaults.integer(forKey: Keys.columns)))
+        showShortcuts = defaults.bool(forKey: Keys.showShortcuts)
         load()
         // First run: open with a usable note area instead of an empty section with no way in.
         if notes.isEmpty && !fileExisted {
