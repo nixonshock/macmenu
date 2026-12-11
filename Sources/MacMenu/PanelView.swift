@@ -248,6 +248,7 @@ struct MirrorSection: View {
                     missingRow
                 }
             } else {
+                statusCaption
                 ForEach(store.pinnedMirror) { item in
                     MirrorRow(item: item) { onPress(item) }
                     if item.id != store.pinnedMirror.last?.id {
@@ -301,6 +302,23 @@ struct MirrorSection: View {
         .buttonStyle(.plain)
     }
 
+    private var statusCaption: some View {
+        HStack(spacing: 5) {
+            Text("\(store.pinnedMirror.count) in the vault")
+            Text("·")
+            Text(store.pinnedOffscreenCount > 0
+                 ? "\(store.pinnedOffscreenCount) off the bar"
+                 : "still in the bar")
+                .foregroundStyle(store.pinnedOffscreenCount > 0
+                                 ? Color.green.opacity(0.85)
+                                 : Color.white.opacity(0.32))
+            Spacer(minLength: 0)
+        }
+        .font(.system(size: 9.5))
+        .foregroundStyle(Color.white.opacity(0.42))
+        .padding(.bottom, 5)
+    }
+
     private var permissionRow: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text("Accessibility permission needed")
@@ -334,6 +352,9 @@ private struct MirrorRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
+                Circle()
+                    .fill(item.offscreen ? Color.green.opacity(0.85) : Color.white.opacity(0.18))
+                    .frame(width: 4, height: 4)
                 Group {
                     if let icon = item.icon {
                         Image(nsImage: icon)
@@ -371,7 +392,7 @@ private struct MirrorRow: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help("\(item.appName) — click to open its menu")
+        .help("\(item.appName) — \(item.offscreen ? "off the bar, living in the vault" : "still visible in the menu bar"). Click to open its menu.")
     }
 }
 

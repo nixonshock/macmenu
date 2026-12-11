@@ -222,6 +222,27 @@ final class VaultStore: ObservableObject {
         }
     }
 
+    /// How hard that spacer pushes, as a fraction of the most macOS will allow. One value
+    /// to trade "show a few icons" against "free more space".
+    @Published var hideStrength: Double = 1.0 {
+        didSet {
+            defaults.set(hideStrength, forKey: Keys.hideStrength)
+            objectWillChange.send()
+        }
+    }
+
+    /// Items the bar is clipping away right now — the ones the vault is standing in for.
+    var offscreenItems: [MirrorItem] { mirrorItems.filter(\.offscreen) }
+
+    var pinnedOffscreenCount: Int { pinnedMirror.filter(\.offscreen).count }
+
+    /// Adopt everything the bar has already swallowed, so the vault matches the gap.
+    func adoptOffscreenItems() {
+        for item in offscreenItems where !mirrorPins.contains(item.key) {
+            mirrorPins.append(item.key)
+        }
+    }
+
     enum Keys {
         static let openOnHover = "openOnHover"
         static let closeAfterLaunch = "closeAfterLaunch"
@@ -233,6 +254,7 @@ final class VaultStore: ObservableObject {
         static let hideRest = "hideRest"
         static let columns = "columns"
         static let showShortcuts = "showShortcuts"
+        static let hideStrength = "hideStrength"
     }
 
     private struct Snapshot: Codable {
@@ -276,7 +298,8 @@ final class VaultStore: ObservableObject {
             Keys.mirrorEnabled: false,
             Keys.hideRest: false,
             Keys.columns: 2,
-            Keys.showShortcuts: true
+            Keys.showShortcuts: true,
+            Keys.hideStrength: 1.0
         ])
         openOnHover = defaults.bool(forKey: Keys.openOnHover)
         closeAfterLaunch = defaults.bool(forKey: Keys.closeAfterLaunch)
@@ -288,6 +311,7 @@ final class VaultStore: ObservableObject {
         hideRest = defaults.bool(forKey: Keys.hideRest)
         columns = max(1, min(3, defaults.integer(forKey: Keys.columns)))
         showShortcuts = defaults.bool(forKey: Keys.showShortcuts)
+        hideStrength = defaults.double(forKey: Keys.hideStrength)
         load()
         // First run: open with a usable note area instead of an empty section with no way in.
         if notes.isEmpty && !fileExisted {

@@ -11,6 +11,9 @@ struct MirrorItem: Identifiable {
     let value: String
     let icon: NSImage?
     let element: AXUIElement
+    /// Where the item sits on screen, and whether the bar is currently clipping it away.
+    let screenX: CGFloat
+    let offscreen: Bool
 }
 
 /// Reads the menu-bar extras of running apps through the Accessibility API.
@@ -77,6 +80,8 @@ enum AXMirror {
                 seen.insert(key)
 
                 let parts = split(trimmed)
+                let rect = frame(of: child)
+                let offscreen = rect.map { !isOnAnyScreen($0) } ?? false
                 items.append(MirrorItem(
                     id: key,
                     key: key,
@@ -85,11 +90,31 @@ enum AXMirror {
                     label: parts.label,
                     value: parts.value,
                     icon: app.icon,
-                    element: child
+                    element: child,
+                    screenX: rect?.origin.x ?? 0,
+                    offscreen: offscreen
                 ))
             }
         }
         return items
+    }
+
+    /// Screen frame of a status item, so the panel can tell whether the bar is still able
+    /// to show it or has pushed it off the edge.
+    private static func frame(of element: AXUIElement) -> CGRect? {
+        guard let originRaw = value(element, kAXPositionAttribute),
+              CFGetTypeID(originRaw) == AXValueGetTypeID(),
+              let sizeRaw = value(element, kAXSizeAttribute),
+              CFGetTypeID(sizeRaw) == AXValueGetTypeID() else { return nil }
+        var origin = CGPoint.zero
+        var size = CGSize.zero
+        guard AXValueGetValue(originRaw as! AXValue, .cgPoint, &origin),
+              AXValueGetValue(sizeRaw as! AXValue, .cgSize, &size) else { return nil }
+        return CGRect(origin: origin, size: size)
+    }
+
+    private static func isOnAnyScreen(_ rect: CGRect) -> Bool {
+        NSScreen.screens.contains { $0.frame.intersects(rect) }
     }
 
     /// Splits a status title into the name and the reading, so a list row can put the

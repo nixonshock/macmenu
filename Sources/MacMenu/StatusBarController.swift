@@ -172,7 +172,9 @@ final class StatusBarController: NSObject {
         let widest = NSScreen.screens.map { $0.frame.width }.max() ?? 1440
         // macOS 27 discards a status item once its length reaches half the display width,
         // so stay just under that cliff instead of asking for 10,000pt.
-        return max(180, min(9000, widest * 0.5 - 140))
+        let ceiling = widest * 0.5 - 140
+        let wanted = ceiling * max(0.1, min(1, store.hideStrength))
+        return max(80, min(9000, wanted))
     }
 
     /// While the vault is open the icons come back, so the panel does not hide what the

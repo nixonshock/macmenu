@@ -146,6 +146,10 @@ struct SettingsView: View {
                       subtitle: "Hides the icons beside it, so the bar ends with the double chevron. The icons come back while the vault is open. macOS 27 caps how far this can push.",
                       isOn: Binding(get: { store.hideRest }, set: { store.hideRest = $0 }))
             divider
+            if store.hideRest {
+                squeezeRow
+                divider
+            }
             toggleRow("Mirror other apps' menu bar items",
                       subtitle: "Lists their status titles inside the vault. Needs Accessibility permission.",
                       isOn: Binding(get: { store.mirrorEnabled }, set: { on in
@@ -259,6 +263,33 @@ struct SettingsView: View {
             }
         }
         .help(detail)
+    }
+
+    /// How hard the spacer pushes. One slider instead of juggling ⌘-drag: what vanishes is
+    /// what the vault should be holding, so the count is shown live.
+    private var squeezeRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("How much bar to swallow")
+                    .font(.system(size: 12, weight: .medium))
+                Spacer()
+                Text("\(Int(store.hideStrength * 100))%")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(.secondary)
+            }
+            Slider(value: Binding(get: { store.hideStrength }, set: { store.hideStrength = $0 }),
+                   in: 0.1...1.0)
+            Text("100% is as far as macOS lets a status item push. \(store.offscreenItems.count) item(s) are off the bar right now — that is the space the vault is standing in for.")
+                .font(.system(size: 10.5))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Adopt everything that is off the bar") {
+                store.adoptOffscreenItems()
+            }
+            .buttonStyle(.bordered)
+            .disabled(store.offscreenItems.isEmpty)
+        }
+        .padding(12)
     }
 
     private var appCopiesNote: some View {
