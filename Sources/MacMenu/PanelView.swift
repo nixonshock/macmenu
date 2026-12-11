@@ -212,7 +212,11 @@ struct MirrorSection: View {
             if !store.axTrusted {
                 permissionRow
             } else if store.pinnedMirror.isEmpty {
-                pickRow
+                if store.mirrorPins.isEmpty {
+                    pickRow
+                } else {
+                    missingRow
+                }
             } else {
                 ForEach(store.pinnedMirror) { item in
                     MirrorRow(item: item) { onPress(item) }
@@ -239,6 +243,27 @@ struct MirrorSection: View {
                     .font(.system(size: 8, weight: .bold))
             }
             .foregroundStyle(.white.opacity(0.6))
+            .padding(.horizontal, 6)
+            .frame(height: PanelMetrics.mirrorRowHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Pins exist but none of those apps are showing an item right now.
+    private var missingRow: some View {
+        Button { store.scanMenuBar() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 10, weight: .semibold))
+                Text("Pinned item is not in the menu bar right now")
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1)
+                Spacer()
+                Text("scan")
+                    .font(.system(size: 9.5, weight: .semibold))
+            }
+            .foregroundStyle(.white.opacity(0.55))
             .padding(.horizontal, 6)
             .frame(height: PanelMetrics.mirrorRowHeight)
             .contentShape(Rectangle())

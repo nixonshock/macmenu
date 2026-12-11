@@ -273,6 +273,12 @@ struct SettingsView: View {
         }
     }
 
+    /// "com.nixonshock.Timewise|#0" -> "Timewise", for pins whose app is not running.
+    private func appName(fromKey key: String) -> String {
+        guard let bundle = key.split(separator: "|").first.map(String.init) else { return key }
+        return bundle.split(separator: ".").last.map(String.init) ?? bundle
+    }
+
     private func pinnedRow(_ key: String) -> some View {
         let item = store.mirrorItems.first { $0.key == key }
         let position = (store.mirrorPins.firstIndex(of: key) ?? 0) + 1
@@ -281,8 +287,9 @@ struct SettingsView: View {
                 .font(.system(size: 10, design: .monospaced))
                 .foregroundStyle(Color.secondary)
                 .frame(width: 18, alignment: .trailing)
-            Text(item?.label ?? key)
+            Text(item?.label ?? "\(appName(fromKey: key)) — not running")
                 .font(.system(size: 11))
+                .foregroundStyle(item == nil ? Color.secondary : Color.primary)
                 .lineLimit(1)
             Text(item?.value ?? "")
                 .font(.system(size: 10.5, design: .monospaced))

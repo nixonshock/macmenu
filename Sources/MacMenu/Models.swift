@@ -446,8 +446,28 @@ final class VaultStore: ObservableObject {
             let items = AXMirror.scan()
             DispatchQueue.main.async {
                 self?.mirrorItems = items
+                self?.normalizePins()
             }
         }
+    }
+
+    /// Older builds keyed pins by the item's title, which ticks every minute, so the pin
+    /// stopped matching and the panel fell back to "Pick items to show here". Re-attach
+    /// those pins to the item's position when the owning app is unambiguous.
+    private func normalizePins() {
+        guard !mirrorPins.isEmpty else { return }
+        let valid = Set(mirrorItems.map(\.key))
+        var resolved: [String] = []
+        for pin in mirrorPins {
+            var key = pin
+            if !valid.contains(pin),
+               let bundle = pin.split(separator: "|").first.map(String.init), !bundle.isEmpty {
+                let owned = mirrorItems.filter { $0.bundleID == bundle }
+                if owned.count == 1, let only = owned.first { key = only.key }
+            }
+            if !resolved.contains(key) { resolved.append(key) }
+        }
+        if resolved != mirrorPins { mirrorPins = resolved }
     }
 
     @discardableResult

@@ -60,7 +60,7 @@ enum AXMirror {
             let extras = raw as! AXUIElement
             guard let children = value(extras, kAXChildrenAttribute) as? [AXUIElement] else { continue }
 
-            for child in children {
+            for (position, child) in children.enumerated() {
                 AXUIElementSetMessagingTimeout(child, 0.4)
                 let title = string(child, kAXTitleAttribute) ?? ""
                 let description = string(child, kAXDescriptionAttribute) ?? ""
@@ -69,7 +69,10 @@ enum AXMirror {
                 guard !trimmed.isEmpty else { continue }
 
                 let appName = app.localizedName ?? "App"
-                let key = "\(app.bundleIdentifier ?? "pid")|\(trimmed)"
+                let bundle = app.bundleIdentifier ?? "pid\(pid)"
+                // Key by position, never by the title: titles tick ("Dinner in 1h 56m" ->
+                // "1h 52m"), so a pin keyed on the title stops matching a minute later.
+                let key = "\(bundle)|#\(position)"
                 guard !seen.contains(key) else { continue }
                 seen.insert(key)
 
