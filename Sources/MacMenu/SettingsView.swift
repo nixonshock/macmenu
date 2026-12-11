@@ -82,7 +82,7 @@ struct SettingsView: View {
             divider
             pickerRow("Columns", subtitle: "How many panes sit side by side. Extra panes stack in the last column.",
                       selection: Binding(get: { store.columns }, set: { store.columns = $0 }),
-                      options: [(1, "1"), (2, "2"), (3, "3")])
+                      options: [("1", 1), ("2", 2), ("3", 3)])
             divider
             toggleRow("Notes pane", subtitle: "The quick-note editor.",
                       isOn: Binding(get: { store.showNotes }, set: { store.showNotes = $0 }))
